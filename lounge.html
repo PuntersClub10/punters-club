@@ -70,11 +70,11 @@ const status=(t,bad=false)=>{el('status').textContent=t;el('status').className=b
 const api=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 let user=null,member=null,needsPassword=/(?:^|[&#?])type=(?:invite|recovery)(?:[&#]|$)/.test(location.hash+' '+location.search);
 let data=[],earliest=null,hasOlder=true,loading=false,channel=null,reply=null,reactions=[],images=[];
-let notifyRefresh=null,lastDay='',busy=false;
+let notifyRefresh=null,lastDay='',busy=false,pollTimer=null;
 const nearBottom=()=>el('feed').scrollHeight-el('feed').scrollTop-el('feed').clientHeight<180;
 const scrollBottom=()=>{el('feed').scrollTop=el('feed').scrollHeight;hide('jump')};
 function debounceRefresh(){if(notifyRefresh)clearTimeout(notifyRefresh);notifyRefresh=setTimeout(()=>loadLatest(true),500)}
-api.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY')needsPassword=true;setTimeout(start,0)});
+api.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY')needsPassword=true;if(['SIGNED_IN','SIGNED_OUT','PASSWORD_RECOVERY'].includes(event))setTimeout(start,0)});
 async function start(){
 for(const id of ['login','pending','passwordSetup','chat','setup'])hide(id);
 const {data:result,error}=await api.auth.getUser();
@@ -86,7 +86,7 @@ if(err||!profile?.approved){show('pending');el('authscreen').classList.remove('h
 member=profile;el('identity').textContent=member.nickname;el('authscreen').classList.add('hidden');show('chat');
 if(channel)await api.removeChannel(channel);
 channel=api.channel('club-lounge-live').on('postgres_changes',{event:'*',schema:'public',table:'lounge_posts'},debounceRefresh).on('postgres_changes',{event:'*',schema:'public',table:'lounge_reactions'},debounceRefresh).on('postgres_changes',{event:'*',schema:'public',table:'lounge_images'},debounceRefresh).subscribe();
-await loadLatest(false);setInterval(()=>{if(!document.hidden&&user)loadLatest(true)},30000);
+await loadLatest(false);if(!pollTimer)pollTimer=setInterval(()=>{if(!document.hidden&&user&&member)loadLatest(true)},30000);
 }
 el('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;const {error}=await api.auth.signInWithPassword({email:el('email').value,password:el('password').value});b.disabled=false;status(error?error.message:'Signed in',!!error)};
 el('forgot').onclick=async()=>{const email=el('email').value.trim();if(!email){status('Enter your email first.',true);return}const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo:'https://punter-club-2026-2027.onrender.com/lounge.html'});status(error?(error.status===429?'Please check your email before making another request.':error.message):'If your account exists, a password link has been sent.',!!error)};
