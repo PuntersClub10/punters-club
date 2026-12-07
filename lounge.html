@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Punters' Lounge • Season 26</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:dark;--bg:#071625;--panel:#11253b;--line:#29435b;--fg:#f4fafc;--sub:#b5c8da;--gold:#ffcd65}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg)}
+header{background:#10253e;border-bottom:1px solid var(--line);padding:20px max(16px,calc((100% - 900px)/2))}
+main{max-width:900px;padding:20px 16px 60px;margin:auto}
+h1{margin:0 0 4px;font-size:clamp(26px,5vw,38px)}h2{margin:0 0 14px;font-size:21px}
+small,.sub{color:var(--sub)}.back{display:inline-block;margin-bottom:12px;color:var(--gold)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+input,textarea,button{font:inherit}input,textarea{background:#091b2f;border:1px solid #45637b;border-radius:9px;color:white;padding:11px;width:100%;margin:7px 0 12px}
+textarea{min-height:100px;resize:vertical}button{border:0;border-radius:9px;background:var(--gold);padding:11px 16px;font-weight:750;color:#101b2b;cursor:pointer}
+button.secondary{background:#32465b;color:white}button:disabled{opacity:.6;cursor:wait}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.stack{display:flex;gap:9px;flex-wrap:wrap}
+article{overflow-wrap:anywhere}article img{display:block;max-width:100%;max-height:420px;object-fit:contain;border-radius:10px;margin:10px 0}
+.author{font-weight:750;color:var(--gold)}.comment{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.error{color:#ffb2a4}.ok{color:#8be0b9}.hidden{display:none!important}
+label{display:block;font-weight:650}#notice{min-height:24px;margin:6px 0 14px}
+</style></head><body>
+<header><a class="back" href="/">← Public Punters Club results</a><h1>🏇 The Punters' Lounge</h1><div class="sub">Private banter, bets and the occasional winner · Season 26</div></header>
+<main>
+<div id="notice" role="status" aria-live="polite"></div>
+<section id="setup" class="card hidden"><h2>Members' Lounge setup</h2><p>The private lounge is being configured. No member details or posts are publicly available.</p></section>
+<section id="login" class="card hidden"><h2>Members' sign in</h2><p class="sub">Only approved club members can enter. Ask Fab for an invitation.</p>
+<form id="loginForm"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button type="submit">Sign in</button></form></section>
+<section id="pending" class="card hidden"><h2>Access pending</h2><p>Your login is valid, but it hasn't been approved for the 10-member club. Ask the organiser to approve your account.</p><button id="pendingLogout" class="secondary">Sign out</button></section>
+<section id="lounge" class="hidden">
+<div class="card row"><strong id="greeting"></strong><button id="logout" class="secondary">Sign out</button></div>
+<section class="card"><h2>Post to the boys 🍻</h2>
+<form id="postForm"><label for="body">Message or betting details</label><textarea id="body" maxlength="2000" required placeholder="Selections, wins, near misses, and a bit of banter…"></textarea>
+<label for="photo">Optional betting-slip photo (JPG, PNG or WebP; up to 5 MB)</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
+<button type="submit">Publish post</button></form></section>
+<section aria-label="Recent club posts"><h2>Recent posts</h2><div id="feed"></div><button id="refresh" class="secondary">Refresh posts</button></section>
+</section>
+</main>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
+import {SUPABASE_URL,SUPABASE_ANON_KEY} from './lounge-config.js';
+const el=id=>document.getElementById(id);const show=id=>el(id).classList.remove('hidden');
+const hide=id=>el(id).classList.add('hidden');const message=(s,bad=false)=>{el('notice').textContent=s;el('notice').className=bad?'error':'ok'};
+const safe=t=>{const d=document.createElement('div');d.textContent=t??'';return d.innerHTML};
+const moneydate=t=>new Date(t).toLocaleString('en-AU',{dateStyle:'medium',timeStyle:'short'});
+let api,user,member;
+if(!SUPABASE_URL||!SUPABASE_ANON_KEY){show('setup')}else{
+api=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+api.auth.onAuthStateChange(()=>setTimeout(start,0));
+start();
+}
+async function start(){
+for(const id of ['login','pending','lounge'])hide(id);
+const {data:{user:u},error:e}=await api.auth.getUser();
+if(e||!u){user=null;show('login');return}
+user=u;
+const {data:m,error:err}=await api.from('lounge_members').select('nickname,role,approved').eq('user_id',u.id).maybeSingle();
+if(err||!m?.approved){show('pending');return}
+member=m;el('greeting').textContent='Welcome, '+m.nickname;show('lounge');await loadPosts();
+}
+el('loginForm').addEventListener('submit',async ev=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;
+const {error}=await api.auth.signInWithPassword({email:el('email').value,password:el('password').value});b.disabled=false;
+if(error)message(error.message,true);else {el('password').value='';message('Signed in.')}});
+async function signout(){await api.auth.signOut();message('Signed out.');}
+el('logout').onclick=signout;el('pendingLogout').onclick=signout;el('refresh').onclick=loadPosts;
+el('postForm').addEventListener('submit',async ev=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;
+try{
+let path=null;const photo=el('photo').files[0];
+if(photo){if(photo.size>5242880||!['image/jpeg','image/png','image/webp'].includes(photo.type))throw Error('Photo must be JPG, PNG or WebP under 5 MB.');
+const ext=photo.type==='image/png'?'png':photo.type==='image/webp'?'webp':'jpg';
+path=user.id+'/'+crypto.randomUUID()+'.'+ext;
+const {error}=await api.storage.from('lounge-slips').upload(path,photo,{contentType:photo.type,upsert:false});if(error)throw error;}
+const {error}=await api.from('lounge_posts').insert({author_id:user.id,body:el('body').value.trim(),image_path:path});
+if(error)throw error;el('postForm').reset();message('Your post is in the Lounge.');await loadPosts();
+}catch(err){message(err.message,true)}finally{b.disabled=false}});
+async function loadPosts(){
+const [pr,mr,cr]=await Promise.all([
+api.from('lounge_posts').select('id,author_id,body,image_path,pinned,created_at').order('pinned',{ascending:false}).order('created_at',{ascending:false}).limit(75),
+api.from('lounge_members').select('user_id,nickname'),
+api.from('lounge_comments').select('id,post_id,author_id,body,created_at').order('created_at',{ascending:true}).limit(500)]);
+if(pr.error||mr.error||cr.error){message('Could not load the private feed. Check your connection.',true);return}
+const names=Object.fromEntries(mr.data.map(m=>[m.user_id,m.nickname]));
+const feed=el('feed');feed.replaceChildren();
+for(const p of pr.data){
+const node=document.createElement('article');node.className='card';
+node.innerHTML='<div class="row"><span class="author">'+safe(names[p.author_id]||'Member')+'</span><small>'+safe(moneydate(p.created_at))+'</small></div><p style="white-space:pre-wrap">'+safe(p.body)+'</p>';
+if(p.image_path){
+const {data,error}=await api.storage.from('lounge-slips').createSignedUrl(p.image_path,1800);
+if(!error&&data?.signedUrl){const im=document.createElement('img');im.src=data.signedUrl;im.alt='Betting slip shared by '+(names[p.author_id]||'member');im.loading='lazy';node.append(im);}
+}
+for(const c of cr.data.filter(x=>x.post_id===p.id)){
+const div=document.createElement('div');div.className='comment';div.innerHTML='<small><b>'+safe(names[c.author_id]||'Member')+'</b> · '+safe(moneydate(c.created_at))+'</small><div style="white-space:pre-wrap">'+safe(c.body)+'</div>';node.append(div);}
+const f=document.createElement('form');f.className='stack';f.innerHTML='<input aria-label="Write a reply" placeholder="Reply to this post…" maxlength="800" required style="flex:1;min-width:180px"><button type="submit">Reply</button>';
+f.onsubmit=async ev=>{ev.preventDefault();const b=f.querySelector('button');b.disabled=true;const body=f.querySelector('input').value.trim();const {error}=await api.from('lounge_comments').insert({post_id:p.id,author_id:user.id,body});b.disabled=false;if(error)message(error.message,true);else await loadPosts();};
+node.append(f);
+if(p.author_id===user.id||member.role==='admin'){
+const del=document.createElement('button');del.className='secondary';del.textContent='Delete post';del.onclick=async()=>{if(!confirm('Delete this post and its replies?'))return;const {error}=await api.from('lounge_posts').delete().eq('id',p.id);if(error)message(error.message,true);else await loadPosts()};node.append(del);}
+feed.append(node);
+}
+if(!pr.data.length)feed.innerHTML='<div class="card">No posts yet. The first round of banter is yours!</div>';
+}
+</script></body></html>
