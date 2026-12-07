@@ -24,7 +24,8 @@ label{display:block;font-weight:650}#notice{min-height:24px;margin:6px 0 14px}
 <section id="setup" class="card hidden"><h2>Members' Lounge setup</h2><p>The private lounge is being configured. No member details or posts are publicly available.</p></section>
 <section id="login" class="card hidden"><h2>Members' sign in</h2><p class="sub">Only approved club members can enter. Ask Fab for an invitation.</p>
 <form id="loginForm"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
-<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button type="submit">Sign in</button></form></section>
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button type="submit">Sign in</button></form><button id="forgot" type="button" class="secondary">Set or reset my password</button></section>
+<section id="passwordSetup" class="card hidden"><h2>Choose your Club Lounge password</h2><p class="sub">Use at least 12 characters, including a mix of words and symbols. Never share your password with anyone.</p><form id="passwordForm"><label for="newPassword">New password</label><input id="newPassword" type="password" autocomplete="new-password" minlength="12" required><button type="submit">Save password</button></form></section>
 <section id="pending" class="card hidden"><h2>Access pending</h2><p>Your login is valid, but it hasn't been approved for the 10-member club. Ask the organiser to approve your account.</p><button id="pendingLogout" class="secondary">Sign out</button></section>
 <section id="lounge" class="hidden">
 <div class="card row"><strong id="greeting"></strong><button id="logout" class="secondary">Sign out</button></div>
@@ -42,17 +43,18 @@ const el=id=>document.getElementById(id);const show=id=>el(id).classList.remove(
 const hide=id=>el(id).classList.add('hidden');const message=(s,bad=false)=>{el('notice').textContent=s;el('notice').className=bad?'error':'ok'};
 const safe=t=>{const d=document.createElement('div');d.textContent=t??'';return d.innerHTML};
 const moneydate=t=>new Date(t).toLocaleString('en-AU',{dateStyle:'medium',timeStyle:'short'});
-let api,user,member;
+let api,user,member;let needsPassword=/(?:^|[&#?])type=(?:invite|recovery)(?:[&#]|$)/.test(location.hash+' '+location.search);
 if(!SUPABASE_URL||!SUPABASE_ANON_KEY){show('setup')}else{
 api=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
-api.auth.onAuthStateChange(()=>setTimeout(start,0));
+api.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY')needsPassword=true;setTimeout(start,0)});
 start();
 }
 async function start(){
-for(const id of ['login','pending','lounge'])hide(id);
+for(const id of ['login','pending','lounge','passwordSetup'])hide(id);
 const {data:{user:u},error:e}=await api.auth.getUser();
 if(e||!u){user=null;show('login');return}
 user=u;
+if(needsPassword){show('passwordSetup');return}
 const {data:m,error:err}=await api.from('lounge_members').select('nickname,role,approved').eq('user_id',u.id).maybeSingle();
 if(err||!m?.approved){show('pending');return}
 member=m;el('greeting').textContent='Welcome, '+m.nickname;show('lounge');await loadPosts();
@@ -60,6 +62,8 @@ member=m;el('greeting').textContent='Welcome, '+m.nickname;show('lounge');await 
 el('loginForm').addEventListener('submit',async ev=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;
 const {error}=await api.auth.signInWithPassword({email:el('email').value,password:el('password').value});b.disabled=false;
 if(error)message(error.message,true);else {el('password').value='';message('Signed in.')}});
+el('forgot').addEventListener('click',async()=>{const email=el('email').value.trim();if(!email){message('Enter your email first, then click the reset button.',true);return}const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo:'https://punter-club-2026-2027.onrender.com/lounge.html'});message(error?'Unable to send a reset email right now.':'If your account exists, a password-setting email has been sent.',!!error)});
+el('passwordForm').addEventListener('submit',async(ev)=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;const password=el('newPassword').value;const {error}=await api.auth.updateUser({password});b.disabled=false;if(error){message(error.message,true);return}needsPassword=false;el('passwordForm').reset();history.replaceState({},'',location.pathname);message('Password saved. Welcome to The Club Lounge!');await start();});
 async function signout(){await api.auth.signOut();message('Signed out.');}
 el('logout').onclick=signout;el('pendingLogout').onclick=signout;el('refresh').onclick=loadPosts;
 el('postForm').addEventListener('submit',async ev=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;
