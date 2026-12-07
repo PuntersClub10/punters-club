@@ -57,7 +57,7 @@ header h1{font-size:clamp(20px,4vw,28px);margin:0}header small{color:var(--muted
 <button id="jump" class="hidden">↓ New messages</button>
 <div id="composer">
 <div id="replyPreview" class="hidden"></div>
-<div id="aboveComposer"><div><label for="file">📎 Photos</label><input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple></div><select id="kind" aria-label="Message type"><option value="chat">Chat</option><option value="bet">Bet</option><option value="result">Result</option><option value="admin">Club update</option></select><span id="noticeBox">Live chat · Pilot</span></div>
+<div id="aboveComposer"><div><label for="file">📎 Photos</label><input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple></div><span id="noticeBox">Live chat · Pilot</span></div>
 <div id="fileInfo"></div>
 <form id="messageForm"><div id="composeRow"><textarea id="text" rows="1" maxlength="2000" placeholder="Message the boys…" aria-label="Message to the boys"></textarea><button class="primary" id="send" type="submit">Send ➤</button></div></form>
 </div></div>
@@ -179,11 +179,11 @@ const paths=[];for(const [i,f] of files.entries()){
 const ext=f.type==='image/png'?'png':f.type==='image/webp'?'webp':'jpg';const path=user.id+'/'+crypto.randomUUID()+'.'+ext;
 const {error}=await api.storage.from('lounge-slips').upload(path,f,{contentType:f.type,upsert:false});if(error)throw error;paths.push(path);
 }
-const kind=el('kind').value;
-const {data:p,error}=await api.from('lounge_posts').insert({author_id:user.id,body:body||'📷 Betting slip photos',kind:kind==='admin'&&member.role!=='admin'?'chat':kind,reply_to:reply?.id||null}).select('id').single();
+
+const {data:p,error}=await api.from('lounge_posts').insert({author_id:user.id,body:body||'📷 Betting slip photos',kind:'chat',reply_to:reply?.id||null}).select('id').single();
 if(error)throw error;
 if(paths.length){const {error:imgError}=await api.from('lounge_images').insert(paths.map((path,i)=>({post_id:p.id,image_path:path,position:i})));if(imgError)throw imgError}
-el('text').value='';el('file').value='';el('fileInfo').textContent='';reply=null;hide('replyPreview');el('kind').value='chat';status('Sent ✓');await loadLatest(true);scrollBottom();
+el('text').value='';el('file').value='';el('fileInfo').textContent='';reply=null;hide('replyPreview');status('Sent ✓');await loadLatest(true);scrollBottom();
 }catch(err){status('Could not send message: '+err.message,true)}
 finally{busy=false;el('send').disabled=false}
 };
