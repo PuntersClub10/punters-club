@@ -119,10 +119,11 @@ if(loading||!user)return;loading=true;
 const feed=el('feed'),wasAtEnd=nearBottom(),previousTop=feed.scrollTop,previousHeight=feed.scrollHeight,oldLast=data.length?data[data.length-1].id:null;
 const {data:rows,error}=await api.from('lounge_posts').select('id,author_id,body,kind,reply_to,image_path,pinned,created_at').order('created_at',{ascending:false}).limit(100);
 if(error){status('Unable to load feed: '+error.message,true);loading=false;return}
-const next=[...rows].reverse();if(!keep||!data.length){data=next;earliest=data[0]?.created_at||null;hasOlder=rows.length===100}
+const next=[...rows].reverse();const oldRows=data.slice();if(!keep||!data.length){data=next;earliest=data[0]?.created_at||null;hasOlder=rows.length===100}
 else{
 const map=new Map(data.map(x=>[x.id,x]));for(const x of next)map.set(x.id,x);data=[...map.values()].sort((a,b)=>a.created_at.localeCompare(b.created_at));
 }
+if(keep&&!force&&oldRows.length===data.length&&oldRows.every((p,i)=>{const q=data[i];return p.id===q.id&&p.body===q.body&&p.kind===q.kind&&p.reply_to===q.reply_to&&p.image_path===q.image_path})){loading=false;return}
 await renderMessages();
 loading=false;
 if(!keep||wasAtEnd){scrollBottom()}else{feed.scrollTop=previousTop+Math.max(0,feed.scrollHeight-previousHeight);if(data.length&&oldLast!==data[data.length-1].id){show('jump');el('jump').textContent='↓ New messages'}}
@@ -135,13 +136,13 @@ const earlier=[...rows].reverse();data=earlier.concat(data);earliest=data[0]?.cr
 await renderMessages();feed.scrollTop=feed.scrollHeight-oldH;loading=false
 }
 async function renderMessages(){
-const feed=el('feed'),messages=el('messages');messages.replaceChildren();
+const feed=el('feed'),messages=el('messages'),fragment=document.createDocumentFragment();
 el('older').style.display=hasOlder?'':'none';
 const {photos,reacts,members,quotes}=await fetchExtras(data);
 const names=Object.fromEntries(members.map(x=>[x.user_id,x.nickname]));const quotesMap=Object.fromEntries(quotes.map(x=>[x.id,x.body]));
 let day='';
 for(const p of data){
-const d=date(p.created_at);if(d!==day){messages.append(div('day',d));day=d}
+const d=date(p.created_at);if(d!==day){fragment.append(div('day',d));day=d}
 const bubble=div('bubble'+(p.author_id===user.id?' me':''));
 const head=div('head');head.append(div('',names[p.author_id]||'Member'));head.append(div('time',time(p.created_at)));if(p.kind!=='chat')head.append(div('type',p.kind));bubble.append(head);
 if(p.reply_to)bubble.append(div('quote',quotesMap[p.reply_to]||'Earlier message'));
@@ -156,8 +157,9 @@ const action=div('actions');action.append(btn('↩ Reply',()=>{reply=p;el('reply
 for(const e of ['👍','❤️','😂','🍻','🔥']){const mine=reacts.some(x=>x.post_id===p.id&&x.emoji===e&&x.user_id===user.id);const n=reacts.filter(x=>x.post_id===p.id&&x.emoji===e).length;if(n||mine)action.append(btn(e+' '+n,()=>toggleReaction(p.id,e,mine),mine?'chosen':''))}
 action.append(btn('☺ React',()=>{const choice=prompt('React with 👍 ❤️ 😂 🍻 or 🔥','🍻');if(['👍','❤️','😂','🍻','🔥'].includes(choice))toggleReaction(p.id,choice,reacts.some(x=>x.post_id===p.id&&x.emoji===choice&&x.user_id===user.id))}));
 if(p.author_id===user.id||member.role==='admin')action.append(btn('Delete',async()=>{if(!confirm('Delete this message?'))return;const {error}=await api.from('lounge_posts').delete().eq('id',p.id);if(error)status(error.message,true);else{data=data.filter(x=>x.id!==p.id);await renderMessages()}}));
-bubble.append(action);messages.append(bubble);
+bubble.append(action);fragment.append(bubble);
 }
+messages.replaceChildren(fragment);
 }
 async function toggleReaction(postId,emoji,mine){
 const q=api.from('lounge_reactions');
