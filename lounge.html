@@ -39,6 +39,29 @@ header h1{font-size:clamp(20px,4vw,28px);margin:0}header small{color:var(--muted
 #photoViewer{position:fixed;inset:0;background:#000e;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px}
 #photoViewer img{max-width:95%;max-height:90%;object-fit:contain}#photoViewer button{position:absolute;top:15px;right:15px}
 @media(max-width:580px){header{padding:8px 10px}header h1{font-size:19px}header small{font-size:10px}#chat{height:calc(100dvh - 75px)}#feed{padding:10px 8px}.bubble{max-width:94%}#composer{padding:7px}#file{max-width:140px}#aboveComposer select{max-width:90px}.images img{height:125px}}
+
+/* Keep the message composer visible on phones, even when the header wraps. */
+html,body{height:100%;height:100dvh;overflow:hidden}
+body{display:flex;flex-direction:column}
+header{flex:0 0 auto;min-height:0}
+#status{flex:0 0 auto}
+#authscreen{overflow-y:auto;min-height:0}
+#chat{height:auto!important;min-height:0!important;flex:1 1 auto;width:100%;overflow:hidden}
+#feed{min-height:0;flex:1 1 0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#composer{flex:0 0 auto;position:relative;z-index:3}
+#composeRow textarea{min-height:43px}
+@media(max-width:580px){
+ header{gap:5px;align-items:flex-start}
+ header h1{font-size:18px}
+ header .links{justify-content:flex-end;max-width:56%;gap:5px}
+ header .links a{font-size:11px}
+ header .links button{padding:5px 7px;font-size:11px}
+ #identity{font-size:11px}
+ #status:empty{display:none}
+ #aboveComposer{gap:4px}
+ #noticeBox{font-size:11px}
+ #composer{padding:6px 8px max(8px,env(safe-area-inset-bottom))}
+}
 </style></head>
 <body>
 <header><div><h1>🏇 The Club Lounge</h1><small>Established 2026, a lounge where everybody knows your name</small></div><div class="links"><a href="/">← Return to the Punters Club</a><a id="adminLink" class="hidden" href="/admin.html">🔒 Fab’s Admin Centre</a><span id="identity" class="muted"></span><button id="signout" class="hidden">Sign out</button></div></header>
