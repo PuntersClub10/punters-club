@@ -126,7 +126,7 @@ const map=new Map(data.map(x=>[x.id,x]));for(const x of next)map.set(x.id,x);dat
 if(keep&&!force&&oldRows.length===data.length&&oldRows.every((p,i)=>{const q=data[i];return p.id===q.id&&p.body===q.body&&p.kind===q.kind&&p.reply_to===q.reply_to&&p.image_path===q.image_path})){loading=false;return}
 await renderMessages();
 loading=false;
-if(!keep||wasAtEnd){scrollBottom()}else{feed.scrollTop=previousTop+Math.max(0,feed.scrollHeight-previousHeight);if(data.length&&oldLast!==data[data.length-1].id){show('jump');el('jump').textContent='↓ New messages'}}
+if(!keep||wasAtEnd){scrollBottom()}else{feed.scrollTop=previousTop;if(data.length&&oldLast!==data[data.length-1].id){show('jump');el('jump').textContent='↓ New messages'}}
 }
 async function loadOlder(){
 if(loading||!hasOlder||!earliest)return;loading=true;const feed=el('feed'),oldH=feed.scrollHeight;
