@@ -1,4 +1,4 @@
-# Punters' Lounge development branch
+# Club Lounge development branch
 
 This is a **non-live, private-lounge prototype** on `feature/private-punters-lounge`. The public website on `main` is unchanged.
 
