@@ -36,6 +36,7 @@ header h1{font-size:clamp(20px,4vw,28px);margin:0}header small{color:var(--muted
 #aboveComposer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #replyPreview{padding:7px;background:#ffffff10;border-left:3px solid var(--gold);font-size:12px}
 #older{align-self:center}#noticeBox{font-size:12px;color:#c8d8e7}
+.files{display:flex;flex-direction:column;gap:6px;margin:8px 0}.files a{display:flex;gap:8px;align-items:center;background:#0b223a;border:1px solid #58728a;border-radius:10px;padding:12px;color:#e6f4fd;text-decoration:none;overflow-wrap:anywhere}.files a:hover{text-decoration:underline}
 #photoViewer{position:fixed;inset:0;background:#000e;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px}
 #photoViewer img{max-width:95%;max-height:90%;object-fit:contain}#photoViewer button{position:absolute;top:15px;right:15px}
 @media(max-width:580px){header{padding:8px 10px}header h1{font-size:19px}header small{font-size:10px}#chat{height:calc(100dvh - 75px)}#feed{padding:10px 8px}.bubble{max-width:94%}#composer{padding:7px}#file{max-width:140px}#aboveComposer select{max-width:90px}.images img{height:125px}}
@@ -80,7 +81,7 @@ header{flex:0 0 auto;min-height:0}
 <button id="jump" class="hidden">↓ New messages</button>
 <div id="composer">
 <div id="replyPreview" class="hidden"></div>
-<div id="aboveComposer"><div><label for="file">📎 Photos (or paste)</label><input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple></div><span id="noticeBox">Live chat · Pilot</span></div>
+<div id="aboveComposer"><div><label for="file">📎 Photos / PDFs (or paste photos)</label><input id="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" multiple></div><span id="noticeBox">Live chat · Pilot</span></div>
 <div id="fileInfo"></div>
 <form id="messageForm"><div id="composeRow"><textarea id="text" rows="1" maxlength="2000" placeholder="Message the boys…" aria-label="Message to the boys"></textarea><button class="primary" id="send" type="submit">Send ➤</button></div></form>
 </div></div>
@@ -115,7 +116,7 @@ el('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disa
 el('forgot').onclick=async()=>{const email=el('email').value.trim();if(!email){status('Enter your email first.',true);return}const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo:'https://punter-club-2026-2027.onrender.com/lounge.html'});status(error?(error.status===429?'Please check your email before making another request.':error.message):'If your account exists, a password link has been sent.',!!error)};
 el('passwordForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;const {error}=await api.auth.updateUser({password:el('newPassword').value});b.disabled=false;if(error){status(error.message,true);return}needsPassword=false;history.replaceState({},'',location.pathname);status('Password saved. Welcome!');await start()};
 el('signout').onclick=async()=>{hide('adminLink');if(channel){await api.removeChannel(channel);channel=null}await api.auth.signOut();status('Signed out');el('identity').textContent=''};
-function updatePhotoCount(){const n=pastedPhotos.length+el('file').files.length;el('fileInfo').textContent=n?n+' photo(s) attached · ready to send':''}
+function updatePhotoCount(){const n=pastedPhotos.length+el('file').files.length;el('fileInfo').textContent=n?n+' attachment(s) ready to send':''}
 el('file').onchange=updatePhotoCount;
 el('text').addEventListener('paste',event=>{
  const files=Array.from(event.clipboardData?.items||[]).filter(item=>item.kind==='file'&&item.type.startsWith('image/')).map(item=>item.getAsFile()).filter(Boolean);
@@ -155,7 +156,7 @@ if(!ids.length)return {photos:[],reacts:[],members:[],quotes:[]};
 const authorIds=[...new Set(rows.map(x=>x.author_id))];
 const quoteIds=rows.map(x=>x.reply_to).filter(Boolean);
 const [p,r,m,q]=await Promise.all([
-api.from('lounge_images').select('post_id,image_path,position').in('post_id',ids).order('position'),
+api.from('lounge_images').select('post_id,image_path,position,original_name,mime_type').in('post_id',ids).order('position'),
 api.from('lounge_reactions').select('post_id,user_id,emoji').in('post_id',ids),
 api.from('lounge_members').select('user_id,nickname').in('user_id',authorIds),
 quoteIds.length?api.from('lounge_posts').select('id,body').in('id',quoteIds):Promise.resolve({data:[]})
@@ -196,10 +197,13 @@ if(p.reply_to)bubble.append(div('quote',quotesMap[p.reply_to]||'Earlier message'
 bubble.append(messageText(p.body));
 const attachments=photos.filter(x=>x.post_id===p.id).sort((a,b)=>a.position-b.position);
 if(p.image_path&&!attachments.some(x=>x.image_path===p.image_path))attachments.unshift({image_path:p.image_path});
-if(attachments.length){const box=div('images');for(const im of attachments){
+if(attachments.length){const box=div('images'),docs=div('files');for(const im of attachments){
 const {data:link,error}=await api.storage.from('lounge-slips').createSignedUrl(im.image_path,1800);
-if(!error&&link?.signedUrl){const img=document.createElement('img');img.src=link.signedUrl;img.loading='lazy';img.alt='Betting slip photo';img.onclick=()=>{el('viewerImage').src=link.signedUrl;show('photoViewer')};box.append(img)}
-}bubble.append(box)}
+if(error||!link?.signedUrl)continue;
+if(im.mime_type==='application/pdf'||im.image_path.toLowerCase().endsWith('.pdf')){
+ const a=document.createElement('a');a.href=link.signedUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent='📄 '+(im.original_name||'Open PDF form guide');docs.append(a);
+}else{const img=document.createElement('img');img.src=link.signedUrl;img.loading='lazy';img.alt='Betting slip photo';img.onclick=()=>{el('viewerImage').src=link.signedUrl;show('photoViewer')};box.append(img)}
+}if(box.childElementCount)bubble.append(box);if(docs.childElementCount)bubble.append(docs)}
 const action=div('actions');action.append(btn('↩ Reply',()=>{reply=p;el('replyPreview').textContent='Reply to '+(names[p.author_id]||'Member')+': '+p.body.slice(0,120)+'  ×';show('replyPreview');el('text').focus()}));
 for(const e of ['👍','❤️','😂','🍻','🔥']){const mine=reacts.some(x=>x.post_id===p.id&&x.emoji===e&&x.user_id===user.id);const n=reacts.filter(x=>x.post_id===p.id&&x.emoji===e).length;if(n||mine)action.append(btn(e+' '+n,()=>toggleReaction(p.id,e,mine),mine?'chosen':''))}
 action.append(btn('☺ React',()=>{const choice=prompt('React with 👍 ❤️ 😂 🍻 or 🔥','🍻');if(['👍','❤️','😂','🍻','🔥'].includes(choice))toggleReaction(p.id,choice,reacts.some(x=>x.post_id===p.id&&x.emoji===choice&&x.user_id===user.id))}));
@@ -217,19 +221,19 @@ el('replyPreview').onclick=()=>{reply=null;hide('replyPreview')};
 el('messageForm').onsubmit=async e=>{
 e.preventDefault();if(busy)return;
 const body=el('text').value.trim(),files=[...el('file').files,...pastedPhotos];
-if(!body&&!files.length){status('Type a message or attach a photo.',true);return}
-if(files.length>20){status('Maximum 20 images per message.',true);return}
-if(files.some(x=>x.size>5242880||!['image/jpeg','image/png','image/webp'].includes(x.type))){status('Each photo must be JPG, PNG or WebP under 5 MB.',true);return}
+if(!body&&!files.length){status('Type a message or attach a photo or PDF.',true);return}
+if(files.length>20){status('Maximum 20 attachments per message.',true);return}
+if(files.some(x=>!['image/jpeg','image/png','image/webp','application/pdf'].includes(x.type)||(x.type==='application/pdf'?x.size>26214400:x.size>5242880))){status('Photos: up to 5 MB each. PDFs: up to 25 MB each.',true);return}
 busy=true;el('send').disabled=true;
 try{
 const paths=[];for(const [i,f] of files.entries()){
-const ext=f.type==='image/png'?'png':f.type==='image/webp'?'webp':'jpg';const path=user.id+'/'+crypto.randomUUID()+'.'+ext;
-const {error}=await api.storage.from('lounge-slips').upload(path,f,{contentType:f.type,upsert:false});if(error)throw error;paths.push(path);
+const ext=f.type==='application/pdf'?'pdf':f.type==='image/png'?'png':f.type==='image/webp'?'webp':'jpg';const path=user.id+'/'+crypto.randomUUID()+'.'+ext;
+const {error}=await api.storage.from('lounge-slips').upload(path,f,{contentType:f.type,upsert:false});if(error)throw error;paths.push({path,name:f.name||('attachment.'+ext),mime_type:f.type});
 }
 
-const {data:p,error}=await api.from('lounge_posts').insert({author_id:user.id,body:body||'📷 Betting slip photos',kind:'chat',reply_to:reply?.id||null}).select('id').single();
+const {data:p,error}=await api.from('lounge_posts').insert({author_id:user.id,body:body||'📎 Attachments',kind:'chat',reply_to:reply?.id||null}).select('id').single();
 if(error)throw error;
-if(paths.length){const {error:imgError}=await api.from('lounge_images').insert(paths.map((path,i)=>({post_id:p.id,image_path:path,position:i})));if(imgError)throw imgError}
+if(paths.length){const {error:imgError}=await api.from('lounge_images').insert(paths.map((item,i)=>({post_id:p.id,image_path:item.path,original_name:item.name.slice(0,200),mime_type:item.mime_type,position:i})));if(imgError)throw imgError}
 el('text').value='';el('file').value='';pastedPhotos=[];el('fileInfo').textContent='';reply=null;hide('replyPreview');status('Sent ✓');await loadLatest(true);scrollBottom();
 }catch(err){status('Could not send message: '+err.message,true)}
 finally{busy=false;el('send').disabled=false}
