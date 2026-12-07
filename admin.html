@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1929"><title>Fab's Admin Centre | Punters Club</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif;--bg:#071625;--panel:#142a43;--line:#304a64;--fg:#f7fafc;--muted:#b5c7d8;--gold:#ffcf6a;--mint:#7ce2b6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);line-height:1.45}
+header{background:#10263b;border-bottom:1px solid var(--line);padding:17px max(16px,calc((100% - 1000px)/2))}h1{font-size:clamp(25px,4vw,39px);margin:3px 0}h2{font-size:21px;margin:0 0 12px}h3{font-size:16px;margin:0}
+main{max-width:1000px;margin:auto;padding:16px 14px 90px}.eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);font-weight:800}
+.card{border:1px solid var(--line);background:linear-gradient(145deg,#142c47,#0e2034);border-radius:15px;padding:17px;margin:14px 0}
+p{margin:8px 0}.sub,small{color:var(--muted)}a{color:var(--gold)}button,input,select,textarea{font:inherit}button{cursor:pointer;background:#294760;border:1px solid #59728a;border-radius:9px;padding:10px 14px;color:#fff;font-weight:700}button.primary{background:var(--gold);color:#162333;border-color:var(--gold)}button.danger{background:#4c2630}button:disabled{opacity:.55;cursor:wait}
+input,select,textarea{background:#08192b;border:1px solid #55708a;border-radius:9px;color:#fff;padding:10px;width:100%;min-width:0}textarea{min-height:70px}
+label{font-size:13px;display:block;color:var(--muted);font-weight:650;margin-bottom:5px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.stack{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.metric{border:1px solid var(--line);border-radius:10px;padding:14px;background:#0b2034}.metric small{display:block}.metric strong{font-size:24px;color:var(--gold)}
+.pill{display:inline-block;padding:4px 10px;border-radius:40px;font-size:12px;font-weight:700;background:#28475b}.pill.ok{background:#1b634c}
+.hidden{display:none!important}.dangertext{color:#ffb1a5}.oktext{color:var(--mint)}#notice{min-height:25px;font-size:14px}table{width:100%;border-collapse:collapse}th,td{padding:11px 7px;border-bottom:1px solid #2a4963;text-align:left;font-size:13px}th{color:var(--muted)}.tablewrap{overflow:auto}.tablewrap table{min-width:610px}.none{padding:14px;color:var(--muted)}.note{border-left:3px solid var(--gold);background:#13283d;padding:11px;margin:12px 0;border-radius:7px}
+@media(max-width:680px){.grid,.four{grid-template-columns:1fr}.card{padding:13px}h1{font-size:29px}}
+</style></head>
+<body><header><div class="eyebrow">Private · administrator only</div><h1>🏇 Fab's Admin Centre</h1><div class="row"><span class="sub">Punters Club · Season 26 · Official confirmation records</span><a href="/">← Return to the Punters Club</a></div></header>
+<main>
+<div id="notice" role="status" aria-live="polite"></div>
+<section id="loginCard" class="card hidden"><h2>Administrator sign in</h2><p class="sub">Use your existing Club Lounge email and password.</p><form id="loginForm"><div class="grid"><div><label for="email">Email</label><input id="email" type="email" required autocomplete="email"></div><div><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"></div></div><p><button class="primary">Sign in</button></p></form><a href="/lounge.html">Need to reset your password? Open the Lounge</a></section>
+<section id="denied" class="card hidden"><h2>Private administrator area</h2><p>This account does not have administrator permission.</p><button id="deniedSignout">Sign out</button></section>
+<section id="dashboard" class="hidden">
+<div class="row"><div class="stack"><span id="identity" class="pill ok">Fab · Administrator</span><span class="pill">Only approved admins can access official records</span></div><button id="logout">Sign out</button></div>
+<div class="note"><strong>Official figures only.</strong> The Club Lounge is for chatting and personal bets too. Nothing posted there automatically becomes a club return. Only entries you confirm here are official. <strong>Publishing to the existing public graphs still requires reconciliation.</strong></div>
+<div class="card">
+<h2>Choose the betting week</h2><div class="grid"><div><label for="weekDate">Week ending (Saturday)</label><input id="weekDate" type="date"></div><div><label for="existing">Previously entered weeks</label><select id="existing"><option value="">Select a saved week…</option></select></div></div>
+<p class="stack"><button class="primary" id="openWeek">Open / create week</button><button id="reload">Refresh saved records</button></p>
+</div>
+<section id="weekEditor" class="hidden">
+<div class="row"><h2 id="weekTitle">Weekly confirmation</h2><span class="pill" id="weekStatus">Draft</span></div>
+<div class="four">
+<div class="metric"><small>Confirmed gross returns</small><strong id="totalReturns">$0</strong></div>
+<div class="metric"><small>Bank entries received</small><strong id="totalBank">$0</strong></div>
+<div class="metric"><small>Returns ≥ $250</small><strong id="qualifiers">0</strong></div>
+<div class="metric"><small>Unconfirmed / missed</small><strong id="missing">0</strong></div>
+</div>
+<div class="card"><h2>1. Confirmed betting results</h2><p class="sub">Record actual gross collections, not stake or profit. Enter $0 for a confirmed losing bet. A missed turn means no bet was placed. Free rebets are separate from scheduled turns.</p>
+<form id="betForm"><div class="grid"><div><label>Punter</label><select id="betName"></select></div><div><label>Bet type</label><select id="betType"><option value="scheduled">Scheduled $100 bet</option><option value="free_rebet">Free rebet</option><option value="missed">Did not bet / carryover</option></select></div><div><label>Confirmed gross return ($)</label><input id="betReturn" type="number" min="0" step=".01" placeholder="0.00" required></div><div><label>Notes (optional)</label><input id="betNotes" placeholder="e.g. scratchings / personal bet excluded"></div></div><p><button class="primary" type="submit">Add confirmed result</button></p></form>
+<div class="tablewrap"><table><thead><tr><th>Punter</th><th>Turn</th><th>Gross return</th><th>Club rule</th><th>Notes</th><th></th></tr></thead><tbody id="betRows"></tbody></table></div><div id="noBets" class="none">No results entered.</div></div>
+<div class="card"><h2>2. Deposits and bank interest</h2><p class="sub">Enter deposits only after they actually appear in the club bank account. Record winnings paid into the bank separately from the confirmed bet result; don't enter the same transfer twice.</p>
+<form id="bankForm"><div class="grid"><div><label>Transaction date</label><input id="bankDate" type="date" required></div><div><label>Entry type</label><select id="bankType"><option value="deposit">Bank deposit received</option><option value="interest">Bank interest</option><option value="adjustment">Other adjustment</option></select></div><div><label>Punter (for deposits)</label><select id="bankName"></select></div><div><label>Amount ($)</label><input id="bankAmount" type="number" min="0" step=".01" placeholder="0.00" required></div></div><label>Reference / description</label><input id="bankNote" placeholder="e.g. Sav's $50 mandatory deposit"><p><button class="primary" type="submit">Record bank transaction</button></p></form>
+<div class="tablewrap"><table><thead><tr><th>Date</th><th>Type</th><th>Punter</th><th>Amount</th><th>Reference</th><th></th></tr></thead><tbody id="bankRows"></tbody></table></div><div id="noBank" class="none">No bank transactions entered.</div></div>
+<div class="card"><h2>3. Review and lock</h2><label for="weekNotes">Administrator notes / exceptions</label><textarea id="weekNotes" placeholder="e.g. Stewy overseas. Sav's free rebet next week. Personal bets excluded."></textarea><p class="stack"><button id="saveNotes">Save notes</button><button class="primary" id="confirmWeek">Confirm and lock week</button></p><p class="sub">Confirming saves an official, auditable record and locks it against further editing. It does not automatically rewrite the existing public website; that integration is the next stage.</p>
+<div class="tablewrap"><table><thead><tr><th>When</th><th>Action</th><th>Details</th></tr></thead><tbody id="auditRows"></tbody></table></div></div>
+</section>
+</section>
+</main>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.8';
+import {SUPABASE_URL,SUPABASE_ANON_KEY} from './lounge-config.js';
+const api=createClient(SUPABASE_URL,SUPABASE_ANON_KEY),names=['Mikey','Sav','Fab','Podley','Stewy','Slam','Sickers','Webby','Dean','Danny'];
+const el=id=>document.getElementById(id);const show=id=>el(id).classList.remove('hidden'),hide=id=>el(id).classList.add('hidden');
+const say=(msg,bad=false)=>{el('notice').textContent=msg;el('notice').className=bad?'dangertext':'oktext'};
+const money=v=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(Number(v)||0);
+let user=null,week=null,weeks=[],bets=[],banks=[],audits=[],initialised=false;
+function hideAll(){['loginCard','denied','dashboard'].forEach(hide)}
+function fillSelect(id,allowEmpty=false){el(id).replaceChildren();if(allowEmpty){const o=new Option('Select member','');el(id).add(o)}names.forEach(n=>el(id).add(new Option(n,n)))}
+fillSelect('betName');fillSelect('bankName');el('bankName').value='Sav';
+function saturday(){const d=new Date(),offset=(6-d.getDay()+7)%7;d.setDate(d.getDate()+offset);return d.toLocaleDateString('en-CA')}
+el('weekDate').value=saturday();el('bankDate').value=new Date().toLocaleDateString('en-CA');
+async function init(){const {data:{user:u}}=await api.auth.getUser();user=u;hideAll();if(!user){show('loginCard');return}
+const {data:profile,error}=await api.from('lounge_members').select('role,approved,nickname').eq('user_id',user.id).maybeSingle();
+if(error||!profile?.approved||profile.role!=='admin'){show('denied');return}
+el('identity').textContent=profile.nickname+' · Administrator';show('dashboard');await loadWeeks();
+}
+api.auth.onAuthStateChange(e=>{if(e==='SIGNED_IN'||e==='SIGNED_OUT')setTimeout(init,0)});
+el('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;const {error}=await api.auth.signInWithPassword({email:el('email').value,password:el('password').value});b.disabled=false;if(error)say(error.message,true)};
+el('logout').onclick=el('deniedSignout').onclick=async()=>{await api.auth.signOut();week=null;hide('weekEditor');say('Signed out')};
+async function loadWeeks(){const {data,error}=await api.from('club_admin_weeks').select('id,week_ending,status,notes,confirmed_at').order('week_ending',{ascending:false}).limit(100);
+if(error){say('Could not load weeks: '+error.message,true);return}weeks=data||[];const select=el('existing');select.replaceChildren(new Option('Select a saved week…',''));for(const w of weeks)select.add(new Option(w.week_ending+' · '+w.status,w.id));if(week)select.value=week.id;}
+el('existing').onchange=()=>{const w=weeks.find(x=>x.id===el('existing').value);if(w)el('weekDate').value=w.week_ending};
+el('reload').onclick=async()=>{await loadWeeks();if(week)await openWeek(week.id);say('Records refreshed')};
+el('openWeek').onclick=async()=>{
+const date=el('weekDate').value;if(!date){say('Choose a Saturday first',true);return}
+if(new Date(date+'T12:00:00').getDay()!==6){say('Choose a Saturday as week ending date',true);return}
+let w=weeks.find(x=>x.week_ending===date);
+if(!w){const {data,error}=await api.from('club_admin_weeks').insert({week_ending:date,created_by:user.id}).select().single();if(error){say(error.message,true);return}w=data;await loadWeeks()}
+await openWeek(w.id);
+};
+async function openWeek(id){
+const {data:w,error:we}=await api.from('club_admin_weeks').select('id,week_ending,status,notes,confirmed_at').eq('id',id).single();
+if(we){say(we.message,true);return}week=w;
+const [br,ba,au]=await Promise.all([
+ api.from('club_admin_bets').select('*').eq('week_id',id).order('created_at'),
+ api.from('club_admin_bank').select('*').eq('week_id',id).order('entry_date'),
+ api.from('club_admin_audit').select('created_at,action,details').eq('week_id',id).order('created_at',{ascending:false}).limit(50)]);
+if(br.error||ba.error||au.error){say('Could not load entries: '+(br.error||ba.error||au.error).message,true);return}
+bets=br.data||[];banks=ba.data||[];audits=au.data||[];el('weekDate').value=w.week_ending;el('weekTitle').textContent='Week ending '+w.week_ending;
+el('weekStatus').textContent=w.status==='confirmed'?'🔒 Confirmed & locked':'Draft — editable';el('weekStatus').className='pill '+(w.status==='confirmed'?'ok':'');
+el('weekNotes').value=w.notes||'';el('bankDate').value=w.week_ending;
+show('weekEditor');render();say(w.status==='confirmed'?'This week is confirmed and locked.':'Draft opened — records save as you add them.');
+}
+function cell(value){const t=document.createElement('td');t.textContent=value??'';return t}
+function render(){
+if(!week)return;const locked=week.status==='confirmed';
+for(const id of ['betForm','bankForm'])el(id).querySelectorAll('input,select,button').forEach(x=>x.disabled=locked);
+for(const id of ['weekNotes','saveNotes','confirmWeek'])el(id).disabled=locked;
+el('betRows').replaceChildren();el('bankRows').replaceChildren();el('auditRows').replaceChildren();
+for(const b of bets){const tr=document.createElement('tr'),desc=b.bet_type==='missed'?'Carryover':b.return_amount==null?'Pending':Number(b.return_amount)>=250?'Free rebet qualifies':'Bank full return';[b.punter,b.bet_type==='scheduled'?'Scheduled':b.bet_type==='free_rebet'?'Free rebet':'Missed',b.return_amount==null?'—':money(b.return_amount),desc,b.notes].forEach(v=>tr.append(cell(v)));
+const td=cell('');if(!locked){const btn=document.createElement('button');btn.textContent='Remove';btn.className='danger';btn.onclick=()=>remove('club_admin_bets',b.id);td.append(btn)}tr.append(td);el('betRows').append(tr)}
+for(const b of banks){const tr=document.createElement('tr');[b.entry_date,b.entry_type,b.punter||'—',money(b.amount),b.note].forEach(v=>tr.append(cell(v)));const td=cell('');if(!locked){const btn=document.createElement('button');btn.className='danger';btn.textContent='Remove';btn.onclick=()=>remove('club_admin_bank',b.id);td.append(btn)}tr.append(td);el('bankRows').append(tr)}
+el('noBets').classList.toggle('hidden',bets.length>0);el('noBank').classList.toggle('hidden',banks.length>0);
+el('totalReturns').textContent=money(bets.reduce((v,b)=>v+Number(b.return_amount||0),0));
+el('totalBank').textContent=money(banks.reduce((v,b)=>v+Number(b.amount),0));
+el('qualifiers').textContent=bets.filter(b=>b.bet_type!=='missed'&&Number(b.return_amount)>=250).length;
+el('missing').textContent=bets.filter(b=>b.bet_type==='missed'||b.return_amount==null).length;
+for(const a of audits){const tr=document.createElement('tr');const detail=a.action==='confirmed'?'Week locked':a.action==='week_created'?'Draft opened':(a.details?.punter||a.details?.entry_type||'—');[new Date(a.created_at).toLocaleString('en-AU'),a.action.replaceAll('_',' '),detail].forEach(v=>tr.append(cell(v)));el('auditRows').append(tr)}
+}
+el('betType').onchange=()=>{const missed=el('betType').value==='missed';el('betReturn').disabled=missed;if(missed)el('betReturn').value=''};
+el('bankType').onchange=()=>{el('bankName').disabled=el('bankType').value!=='deposit';el('bankAmount').min=el('bankType').value==='adjustment'?'-10000000':'0'};
+el('betForm').onsubmit=async e=>{e.preventDefault();if(!week||week.status!=='draft')return;const type=el('betType').value,val=el('betReturn').value;
+if(type!=='missed'&&(val===''||!Number.isFinite(Number(val)))){say('Enter a confirmed return. Use 0 for a losing bet.',true);return}
+const {error}=await api.from('club_admin_bets').insert({week_id:week.id,punter:el('betName').value,bet_type:type,return_amount:type==='missed'?null:Number(val),notes:el('betNotes').value.trim()});if(error){say(error.message,true);return}el('betReturn').value='';el('betNotes').value='';await openWeek(week.id);say('Confirmed bet record saved')};
+el('bankForm').onsubmit=async e=>{e.preventDefault();if(!week||week.status!=='draft')return;const type=el('bankType').value;
+const {error}=await api.from('club_admin_bank').insert({week_id:week.id,entry_date:el('bankDate').value,entry_type:type,punter:type==='deposit'?el('bankName').value:null,amount:Number(el('bankAmount').value),note:el('bankNote').value.trim()});if(error){say(error.message,true);return}el('bankAmount').value='';el('bankNote').value='';await openWeek(week.id);say('Bank transaction saved')};
+async function remove(table,id){if(!confirm('Remove this draft entry? The change will be recorded in the audit trail.'))return;const {error}=await api.from(table).delete().eq('id',id);if(error){say(error.message,true);return}await openWeek(week.id);say('Entry removed from draft')};
+el('saveNotes').onclick=async()=>{if(!week||week.status!=='draft')return;const {error}=await api.from('club_admin_weeks').update({notes:el('weekNotes').value,updated_at:new Date().toISOString()}).eq('id',week.id);if(error){say(error.message,true);return}await openWeek(week.id);say('Notes saved')};
+el('confirmWeek').onclick=async()=>{if(!week||week.status!=='draft')return;
+if(!bets.length){say('Enter at least one confirmed or missed bet before locking the week.',true);return}
+const summary='Week ending '+week.week_ending+'\n'+bets.length+' result entries\n'+money(bets.reduce((x,b)=>x+Number(b.return_amount||0),0))+' gross returns\n'+banks.length+' bank entries totalling '+money(banks.reduce((x,b)=>x+Number(b.amount),0))+'\n\nLock this week? It cannot be edited afterwards, and this does not yet update historical public graphs.';
+if(!confirm(summary))return;
+const {error}=await api.from('club_admin_weeks').update({status:'confirmed',notes:el('weekNotes').value,confirmed_at:new Date().toISOString(),confirmed_by:user.id,updated_at:new Date().toISOString()}).eq('id',week.id).eq('status','draft');
+if(error){say(error.message,true);return}await loadWeeks();await openWeek(week.id);say('Official weekly results confirmed and locked. Public dashboard reconciliation is still pending.');
+};
+await init();
+</script></body></html>
