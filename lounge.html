@@ -73,7 +73,7 @@ let data=[],earliest=null,hasOlder=true,loading=false,channel=null,reply=null,re
 let notifyRefresh=null,lastDay='',busy=false,pollTimer=null;
 const nearBottom=()=>el('feed').scrollHeight-el('feed').scrollTop-el('feed').clientHeight<180;
 const scrollBottom=()=>{el('feed').scrollTop=el('feed').scrollHeight;hide('jump')};
-function debounceRefresh(){if(notifyRefresh)clearTimeout(notifyRefresh);notifyRefresh=setTimeout(()=>loadLatest(true),500)}
+function debounceRefresh(){if(notifyRefresh)clearTimeout(notifyRefresh);notifyRefresh=setTimeout(()=>loadLatest(true,true),500)}
 api.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY')needsPassword=true;if(['SIGNED_IN','SIGNED_OUT','PASSWORD_RECOVERY'].includes(event))setTimeout(start,0)});
 async function start(){
 for(const id of ['login','pending','passwordSetup','chat','setup'])hide(id);
@@ -114,9 +114,9 @@ api.from('lounge_members').select('user_id,nickname').in('user_id',authorIds),
 quoteIds.length?api.from('lounge_posts').select('id,body').in('id',quoteIds):Promise.resolve({data:[]})
 ]);return {photos:p.data||[],reacts:r.data||[],members:m.data||[],quotes:q.data||[]};
 }
-async function loadLatest(keep){
+async function loadLatest(keep,force=false){
 if(loading||!user)return;loading=true;
-const wasAtEnd=nearBottom(),oldLast=data.length?data[data.length-1].id:null;
+const feed=el('feed'),wasAtEnd=nearBottom(),previousTop=feed.scrollTop,previousHeight=feed.scrollHeight,oldLast=data.length?data[data.length-1].id:null;
 const {data:rows,error}=await api.from('lounge_posts').select('id,author_id,body,kind,reply_to,image_path,pinned,created_at').order('created_at',{ascending:false}).limit(100);
 if(error){status('Unable to load feed: '+error.message,true);loading=false;return}
 const next=[...rows].reverse();if(!keep||!data.length){data=next;earliest=data[0]?.created_at||null;hasOlder=rows.length===100}
@@ -125,7 +125,7 @@ const map=new Map(data.map(x=>[x.id,x]));for(const x of next)map.set(x.id,x);dat
 }
 await renderMessages();
 loading=false;
-if(!keep||wasAtEnd)scrollBottom();else if(data.length&&oldLast!==data[data.length-1].id){show('jump');el('jump').textContent='↓ New messages'}
+if(!keep||wasAtEnd){scrollBottom()}else{feed.scrollTop=previousTop+Math.max(0,feed.scrollHeight-previousHeight);if(data.length&&oldLast!==data[data.length-1].id){show('jump');el('jump').textContent='↓ New messages'}}
 }
 async function loadOlder(){
 if(loading||!hasOlder||!earliest)return;loading=true;const feed=el('feed'),oldH=feed.scrollHeight;
