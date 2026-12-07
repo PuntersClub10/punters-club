@@ -29,6 +29,7 @@ label{display:block;font-weight:650}#notice{min-height:24px;margin:6px 0 14px}
 <section id="pending" class="card hidden"><h2>Access pending</h2><p>Your login is valid, but it hasn't been approved for the 10-member club. Ask the organiser to approve your account.</p><button id="pendingLogout" class="secondary">Sign out</button></section>
 <section id="lounge" class="hidden">
 <div class="card row"><strong id="greeting"></strong><button id="logout" class="secondary">Sign out</button></div>
+<div class="card" id="alertsPanel"><div class="row"><strong>🔔 New posts <span id="unreadCount">0</span></strong><button id="markRead" class="secondary" type="button">Mark all read</button></div><p class="sub">New posts are collected here when you're away. Phone push and email alerts are not enabled yet.</p></div>
 <section class="card"><h2>Post to the boys 🍻</h2>
 <form id="postForm"><label for="body">Message or betting details</label><textarea id="body" maxlength="2000" required placeholder="Selections, wins, near misses, and a bit of banter…"></textarea>
 <label for="photo">Optional betting-slip photo (JPG, PNG or WebP; up to 5 MB)</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
@@ -57,7 +58,7 @@ user=u;
 if(needsPassword){show('passwordSetup');return}
 const {data:m,error:err}=await api.from('lounge_members').select('nickname,role,approved').eq('user_id',u.id).maybeSingle();
 if(err||!m?.approved){show('pending');return}
-member=m;el('greeting').textContent='Welcome, '+m.nickname;show('lounge');await loadPosts();
+member=m;el('greeting').textContent='Welcome, '+m.nickname;show('lounge');await Promise.all([loadPosts(),loadUnread()]);
 }
 el('loginForm').addEventListener('submit',async ev=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;
 const {error}=await api.auth.signInWithPassword({email:el('email').value,password:el('password').value});b.disabled=false;
@@ -65,6 +66,8 @@ if(error)message(error.message,true);else {el('password').value='';message('Sign
 el('forgot').addEventListener('click',async()=>{const email=el('email').value.trim();if(!email){message('Enter your email first, then click the reset button.',true);return}const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo:'https://punter-club-2026-2027.onrender.com/lounge.html'});message(error?(error.status===429?'A reset email was recently requested. Please check your inbox before requesting another.':('Reset email could not be sent: '+error.message)):'If your account exists, a password-setting email has been sent.',!!error)});
 el('passwordForm').addEventListener('submit',async(ev)=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;const password=el('newPassword').value;const {error}=await api.auth.updateUser({password});b.disabled=false;if(error){message(error.message,true);return}needsPassword=false;el('passwordForm').reset();history.replaceState({},'',location.pathname);message('Password saved. Welcome to The Club Lounge!');await start();});
 async function signout(){await api.auth.signOut();message('Signed out.');}
+async function loadUnread(){const {data,error}=await api.from('lounge_notifications').select('id,post_id,created_at').is('read_at',null).order('created_at',{ascending:false}).limit(100);if(!error)el('unreadCount').textContent=data.length;}
+el('markRead').addEventListener('click',async()=>{const {error}=await api.from('lounge_notifications').update({read_at:new Date().toISOString()}).is('read_at',null);if(error)message(error.message,true);else await loadUnread();});
 el('logout').onclick=signout;el('pendingLogout').onclick=signout;el('refresh').onclick=loadPosts;
 el('postForm').addEventListener('submit',async ev=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;
 try{
@@ -100,6 +103,6 @@ if(p.author_id===user.id||member.role==='admin'){
 const del=document.createElement('button');del.className='secondary';del.textContent='Delete post';del.onclick=async()=>{if(!confirm('Delete this post and its replies?'))return;const {error}=await api.from('lounge_posts').delete().eq('id',p.id);if(error)message(error.message,true);else await loadPosts()};node.append(del);}
 feed.append(node);
 }
-if(!pr.data.length)feed.innerHTML='<div class="card">No posts yet. The first round of banter is yours!</div>';
+if(!pr.data.length)feed.innerHTML='<div class="card">No posts yet. The first round of banter is yours!</div>';await loadUnread();
 }
 </script></body></html>
