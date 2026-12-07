@@ -80,7 +80,7 @@ header{flex:0 0 auto;min-height:0}
 <button id="jump" class="hidden">↓ New messages</button>
 <div id="composer">
 <div id="replyPreview" class="hidden"></div>
-<div id="aboveComposer"><div><label for="file">📎 Photos</label><input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple></div><span id="noticeBox">Live chat · Pilot</span></div>
+<div id="aboveComposer"><div><label for="file">📎 Photos (or paste)</label><input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple></div><span id="noticeBox">Live chat · Pilot</span></div>
 <div id="fileInfo"></div>
 <form id="messageForm"><div id="composeRow"><textarea id="text" rows="1" maxlength="2000" placeholder="Message the boys…" aria-label="Message to the boys"></textarea><button class="primary" id="send" type="submit">Send ➤</button></div></form>
 </div></div>
@@ -93,7 +93,7 @@ const status=(t,bad=false)=>{el('status').textContent=t;el('status').className=b
 const api=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 let user=null,member=null,needsPassword=/(?:^|[&#?])type=(?:invite|recovery)(?:[&#]|$)/.test(location.hash+' '+location.search);
 let data=[],earliest=null,hasOlder=true,loading=false,channel=null,reply=null,reactions=[],images=[];
-let notifyRefresh=null,lastDay='',busy=false,pollTimer=null;
+let notifyRefresh=null,lastDay='',busy=false,pollTimer=null,pastedPhotos=[];
 const nearBottom=()=>el('feed').scrollHeight-el('feed').scrollTop-el('feed').clientHeight<180;
 const scrollBottom=()=>{el('feed').scrollTop=el('feed').scrollHeight;hide('jump')};
 function debounceRefresh(){if(notifyRefresh)clearTimeout(notifyRefresh);notifyRefresh=setTimeout(()=>loadLatest(true,true),500)}
@@ -115,7 +115,16 @@ el('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disa
 el('forgot').onclick=async()=>{const email=el('email').value.trim();if(!email){status('Enter your email first.',true);return}const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo:'https://punter-club-2026-2027.onrender.com/lounge.html'});status(error?(error.status===429?'Please check your email before making another request.':error.message):'If your account exists, a password link has been sent.',!!error)};
 el('passwordForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;const {error}=await api.auth.updateUser({password:el('newPassword').value});b.disabled=false;if(error){status(error.message,true);return}needsPassword=false;history.replaceState({},'',location.pathname);status('Password saved. Welcome!');await start()};
 el('signout').onclick=async()=>{hide('adminLink');if(channel){await api.removeChannel(channel);channel=null}await api.auth.signOut();status('Signed out');el('identity').textContent=''};
-el('file').onchange=()=>{const f=[...el('file').files];el('fileInfo').textContent=f.length?f.length+' photo(s) ready to send':''};
+function updatePhotoCount(){const n=pastedPhotos.length+el('file').files.length;el('fileInfo').textContent=n?n+' photo(s) attached · ready to send':''}
+el('file').onchange=updatePhotoCount;
+el('text').addEventListener('paste',event=>{
+ const files=Array.from(event.clipboardData?.items||[]).filter(item=>item.kind==='file'&&item.type.startsWith('image/')).map(item=>item.getAsFile()).filter(Boolean);
+ if(!files.length)return;
+ event.preventDefault();
+ if(files.length+pastedPhotos.length+el('file').files.length>20){status('A maximum of 20 photos can be attached to one message.',true);return}
+ if(files.some(file=>!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5242880)){status('Pasted images must be JPG, PNG or WebP, up to 5 MB each.',true);return}
+ pastedPhotos.push(...files);updatePhotoCount();status('Photo pasted — press Send to share it.');
+});
 el('jump').onclick=scrollBottom;
 el('feed').onscroll=()=>{if(nearBottom())hide('jump')};
 el('older').onclick=loadOlder;
@@ -123,6 +132,21 @@ el('closeViewer').onclick=()=>hide('photoViewer');
 el('photoViewer').onclick=e=>{if(e.target===el('photoViewer'))hide('photoViewer')};
 function btn(text,handler,cls=''){const b=document.createElement('button');b.textContent=text;b.className=cls;b.type='button';b.onclick=handler;return b}
 function div(cls,txt){const d=document.createElement('div');d.className=cls;if(txt!=null)d.textContent=txt;return d}
+function messageText(body){
+ const container=div('body');
+ const pattern=/https?:\/\/[^\s<>"']+/gi;
+ let last=0,match;
+ while((match=pattern.exec(body))){
+   if(match.index>last)container.append(document.createTextNode(body.slice(last,match.index)));
+   const raw=match[0],url=raw.replace(/[.,;!?)]*$/,'');
+   if(!url)continue;
+   const a=document.createElement('a');a.href=url;a.textContent=url;a.target='_blank';a.rel='noopener noreferrer';
+   a.style.overflowWrap='anywhere';container.append(a);
+   if(raw.length>url.length)container.append(document.createTextNode(raw.slice(url.length)));
+   last=match.index+raw.length;
+ }
+ container.append(document.createTextNode(body.slice(last)));return container;
+}
 const date=t=>new Date(t).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'});
 const time=t=>new Date(t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'});
 async function fetchExtras(rows){
@@ -169,7 +193,7 @@ const d=date(p.created_at);if(d!==day){fragment.append(div('day',d));day=d}
 const bubble=div('bubble'+(p.author_id===user.id?' me':''));
 const head=div('head');head.append(div('',names[p.author_id]||'Member'));head.append(div('time',time(p.created_at)));if(p.kind!=='chat')head.append(div('type',p.kind));bubble.append(head);
 if(p.reply_to)bubble.append(div('quote',quotesMap[p.reply_to]||'Earlier message'));
-bubble.append(div('body',p.body));
+bubble.append(messageText(p.body));
 const attachments=photos.filter(x=>x.post_id===p.id).sort((a,b)=>a.position-b.position);
 if(p.image_path&&!attachments.some(x=>x.image_path===p.image_path))attachments.unshift({image_path:p.image_path});
 if(attachments.length){const box=div('images');for(const im of attachments){
@@ -192,7 +216,7 @@ if(error)status(error.message,true);else debounceRefresh();
 el('replyPreview').onclick=()=>{reply=null;hide('replyPreview')};
 el('messageForm').onsubmit=async e=>{
 e.preventDefault();if(busy)return;
-const body=el('text').value.trim(),files=[...el('file').files];
+const body=el('text').value.trim(),files=[...el('file').files,...pastedPhotos];
 if(!body&&!files.length){status('Type a message or attach a photo.',true);return}
 if(files.length>20){status('Maximum 20 images per message.',true);return}
 if(files.some(x=>x.size>5242880||!['image/jpeg','image/png','image/webp'].includes(x.type))){status('Each photo must be JPG, PNG or WebP under 5 MB.',true);return}
@@ -206,7 +230,7 @@ const {error}=await api.storage.from('lounge-slips').upload(path,f,{contentType:
 const {data:p,error}=await api.from('lounge_posts').insert({author_id:user.id,body:body||'📷 Betting slip photos',kind:'chat',reply_to:reply?.id||null}).select('id').single();
 if(error)throw error;
 if(paths.length){const {error:imgError}=await api.from('lounge_images').insert(paths.map((path,i)=>({post_id:p.id,image_path:path,position:i})));if(imgError)throw imgError}
-el('text').value='';el('file').value='';el('fileInfo').textContent='';reply=null;hide('replyPreview');status('Sent ✓');await loadLatest(true);scrollBottom();
+el('text').value='';el('file').value='';pastedPhotos=[];el('fileInfo').textContent='';reply=null;hide('replyPreview');status('Sent ✓');await loadLatest(true);scrollBottom();
 }catch(err){status('Could not send message: '+err.message,true)}
 finally{busy=false;el('send').disabled=false}
 };
