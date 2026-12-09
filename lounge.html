@@ -214,7 +214,8 @@ else{
 const map=new Map(data.map(x=>[x.id,x]));for(const x of next)map.set(x.id,x);data=[...map.values()].sort((a,b)=>a.created_at.localeCompare(b.created_at));
 }
 if(keep&&!force&&oldRows.length===data.length&&oldRows.every((p,i)=>{const q=data[i];return p.id===q.id&&p.body===q.body&&p.kind===q.kind&&p.reply_to===q.reply_to&&p.image_path===q.image_path})){loading=false;return}
-await renderMessages();
+const appendOnly=keep&&oldRows.length>0&&data.length>oldRows.length&&oldRows.every((p,i)=>data[i].id===p.id);
+await renderMessages(appendOnly?oldRows.length:0);
 loading=false;
 if(!keep||wasAtEnd){scrollBottom()}else{feed.scrollTop=previousTop;if(data.length&&oldLast!==data[data.length-1].id){show('jump');el('jump').textContent='↓ New messages'}}
 }
@@ -225,11 +226,12 @@ if(error){status(error.message,true);loading=false;return}
 const earlier=[...rows].reverse();data=earlier.concat(data);earliest=data[0]?.created_at||null;hasOlder=rows.length===100;
 await renderMessages();feed.scrollTop=feed.scrollHeight-oldH;loading=false
 }
-async function renderMessages(){
+async function renderMessages(startIndex=0){
 const feed=el('feed'),messages=el('messages'),fragment=document.createDocumentFragment();
 el('older').style.display=hasOlder?'':'none';
-const {photos,reacts,members,quotes}=await fetchExtras(data);
-const paths=[...new Set([...photos.map(a=>a.image_path),...data.map(a=>a.image_path).filter(Boolean)])];
+const visible=data.slice(startIndex);
+const {photos,reacts,members,quotes}=await fetchExtras(visible);
+const paths=[...new Set([...photos.map(a=>a.image_path),...visible.map(a=>a.image_path).filter(Boolean)])];
 const signed=new Map();
 if(paths.length){
  const chunks=[];for(let i=0;i<paths.length;i+=100)chunks.push(paths.slice(i,i+100));
@@ -239,8 +241,8 @@ if(paths.length){
  }
 }
 const names=Object.fromEntries(members.map(x=>[x.user_id,x.nickname]));const quotesMap=Object.fromEntries(quotes.map(x=>[x.id,x.body]));
-let day='';
-for(const p of data){
+let day=startIndex>0?date(data[startIndex-1].created_at):'';
+for(const p of visible){
 const d=date(p.created_at);if(d!==day){fragment.append(div('day',d));day=d}
 const bubble=div('bubble'+(p.author_id===user.id?' me':''));
 const head=div('head');head.append(div('',names[p.author_id]||'Member'));head.append(div('time',time(p.created_at)));if(p.kind!=='chat')head.append(div('type',p.kind));bubble.append(head);
@@ -261,7 +263,7 @@ action.append(btn('☺ React',()=>{const choice=prompt('React with 👍 ❤️ �
 if(p.author_id===user.id||member.role==='admin')action.append(btn('Delete',async()=>{if(!confirm('Delete this message?'))return;const {error}=await api.from('lounge_posts').delete().eq('id',p.id);if(error)status(error.message,true);else{data=data.filter(x=>x.id!==p.id);await renderMessages()}}));
 bubble.append(action);fragment.append(bubble);
 }
-messages.replaceChildren(fragment);
+if(startIndex>0)messages.append(fragment);else messages.replaceChildren(fragment);
 }
 async function toggleReaction(postId,emoji,mine){
 const q=api.from('lounge_reactions');
