@@ -116,7 +116,7 @@ const el=id=>document.getElementById(id), show=id=>el(id).classList.remove('hidd
 let statusTimer=null;
 const status=(t,bad=false)=>{const box=el('status');box.textContent=t;box.className=bad?'error':'ok';if(statusTimer)clearTimeout(statusTimer);if(t)statusTimer=setTimeout(()=>{if(box.textContent===t)box.textContent=''},bad?11000:4000)};
 const api=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
-const PUSH_PUBLIC_KEY="BBEYfoBKSfSjZ31gqJFDgtntFS7XEgQ5EPhBAt5k5J_oEpRZV-cFf9lZAhaiLKDolDQmIZDzJNmVH_FwNl7O5fE";
+const PUSH_PUBLIC_KEY="BOl2AVNEJU1mojcSAHvlPHUU54HLo_XLmLFHCrTpQEmSIoA7HxH7_miIdzSMFitdORXOMgEMR0jQXqm86d3MENI";
 const isIphone=/iPhone|iPad|iPod/.test(navigator.userAgent);
 const isStandalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
 function decodeBase64Url(base64){const str=atob((base64+"=".repeat((4-base64.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(str,ch=>ch.charCodeAt(0))}
