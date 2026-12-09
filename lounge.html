@@ -18,6 +18,9 @@ header h1{font-size:clamp(20px,4vw,28px);margin:0}header small{color:var(--muted
 .day{align-self:center;background:#223c55;color:#dbebf5;padding:5px 13px;border-radius:50px;font-size:12px;margin:14px 0 8px}
 .bubble{max-width:min(88%,740px);background:#1a344d;padding:9px 12px;border-radius:14px 14px 14px 4px;overflow-wrap:anywhere;align-self:flex-start;box-shadow:0 1px 4px #0003}
 .bubble.me{background:#344a82;border-radius:14px 14px 4px 14px;align-self:flex-end}
+.bubble.arthur{background:linear-gradient(145deg,#193f43,#17404b);border:1px solid #60ac9d;box-shadow:0 1px 9px #0005}
+.arthur-name{font-weight:800;color:#a9f2d8}
+.arthur-ai-label{font-size:10px;background:#266d65;color:#f1fff7;border-radius:5px;padding:2px 6px;font-weight:800}
 .bubble .head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;color:var(--gold);font-size:12px;font-weight:700}
 .bubble .time{font-size:11px;color:#c5d3e1;font-weight:400}.bubble .body{white-space:pre-wrap;line-height:1.43;margin:6px 0;font-size:14px}
 .bubble .type{font-size:10px;border-radius:4px;background:#54718d;color:white;padding:2px 5px;text-transform:uppercase}
@@ -310,7 +313,7 @@ const time=t=>new Date(t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-d
 async function fetchExtras(rows){
 const ids=rows.map(x=>x.id);
 if(!ids.length)return {photos:[],reacts:[],members:[],quotes:[]};
-const authorIds=[...new Set(rows.map(x=>x.author_id))];
+const authorIds=[...new Set(rows.map(x=>x.author_id).filter(Boolean))];
 const quoteIds=rows.map(x=>x.reply_to).filter(Boolean);
 const [p,r,m,q]=await Promise.all([
 api.from('lounge_images').select('post_id,image_path,position,original_name,mime_type').in('post_id',ids).order('position'),
@@ -322,7 +325,7 @@ quoteIds.length?api.from('lounge_posts').select('id,body').in('id',quoteIds):Pro
 async function loadLatest(keep,force=false){
 if(loading||!user||editingPostId)return;loading=true;
 const feed=el('feed'),wasAtEnd=nearBottom(),previousTop=feed.scrollTop,previousHeight=feed.scrollHeight,oldLast=data.length?data[data.length-1].id:null;
-const {data:rows,error}=await api.from('lounge_posts').select('id,author_id,body,kind,reply_to,image_path,pinned,created_at,edited_at').order('created_at',{ascending:false}).limit(100);
+const {data:rows,error}=await api.from('lounge_posts').select('id,author_id,bot_name,body,kind,reply_to,image_path,pinned,created_at,edited_at').order('created_at',{ascending:false}).limit(100);
 if(error){status('Unable to load feed: '+error.message,true);loading=false;return}
 const next=[...rows].reverse();const oldRows=data.slice();if(!keep||!data.length){data=next;earliest=data[0]?.created_at||null;hasOlder=rows.length===100}
 else{
@@ -336,7 +339,7 @@ if(!keep||wasAtEnd){scrollBottom()}else{feed.scrollTop=previousTop;if(data.lengt
 }
 async function loadOlder(){
 if(loading||!hasOlder||!earliest)return;loading=true;const feed=el('feed'),oldH=feed.scrollHeight;
-const {data:rows,error}=await api.from('lounge_posts').select('id,author_id,body,kind,reply_to,image_path,pinned,created_at,edited_at').lt('created_at',earliest).order('created_at',{ascending:false}).limit(100);
+const {data:rows,error}=await api.from('lounge_posts').select('id,author_id,bot_name,body,kind,reply_to,image_path,pinned,created_at,edited_at').lt('created_at',earliest).order('created_at',{ascending:false}).limit(100);
 if(error){status(error.message,true);loading=false;return}
 const earlier=[...rows].reverse();data=earlier.concat(data);earliest=data[0]?.created_at||null;hasOlder=rows.length===100;
 await renderMessages();feed.scrollTop=feed.scrollHeight-oldH;loading=false
@@ -359,8 +362,8 @@ const names=Object.fromEntries(members.map(x=>[x.user_id,x.nickname]));const quo
 let day=startIndex>0?date(data[startIndex-1].created_at):'';
 for(const p of visible){
 const d=date(p.created_at);if(d!==day){fragment.append(div('day',d));day=d}
-const bubble=div('bubble'+(p.author_id===user.id?' me':''));
-const head=div('head');head.append(div('',names[p.author_id]||'Member'));const timestamp=div('time',time(p.created_at));if(p.edited_at)timestamp.append(div('edited-label','(edited)'));head.append(timestamp);if(p.kind!=='chat')head.append(div('type',p.kind));bubble.append(head);
+const bubble=div('bubble'+(p.bot_name==='Arthur'?' arthur':p.author_id===user.id?' me':''));
+const head=div('head');if(p.bot_name==='Arthur'){const ai=div('arthur-name','🤖 Arthur');head.append(ai,div('arthur-ai-label','AI'))}else head.append(div('',names[p.author_id]||'Member'));const timestamp=div('time',time(p.created_at));if(p.edited_at)timestamp.append(div('edited-label','(edited)'));head.append(timestamp);if(p.kind!=='chat')head.append(div('type',p.kind));bubble.append(head);
 if(p.reply_to)bubble.append(div('quote',quotesMap[p.reply_to]||'Earlier message'));
 if(editingPostId===p.id){
  const editor=div('edit-message'),field=document.createElement('textarea');
@@ -395,7 +398,7 @@ if(p.author_id===user.id&&p.kind==='chat')action.append(btn('✏️ Edit',async(
  if(editingPostId&&editingPostId!==p.id){status('Save or cancel your current edit first.',true);return}
  editingPostId=p.id;editingDraft=p.body;await renderMessages();
 }));
-action.append(btn('↩ Reply',()=>{reply=p;el('replyPreview').textContent='Reply to '+(names[p.author_id]||'Member')+': '+p.body.slice(0,120)+'  ×';show('replyPreview');el('text').focus()}));
+action.append(btn('↩ Reply',()=>{reply=p;el('replyPreview').textContent='Reply to '+(p.bot_name==='Arthur'?'Arthur':names[p.author_id]||'Member')+': '+p.body.slice(0,120)+'  ×';show('replyPreview');el('text').focus()}));
 for(const e of ['👍','❤️','😂','🍻','🔥']){const mine=reacts.some(x=>x.post_id===p.id&&x.emoji===e&&x.user_id===user.id);const n=reacts.filter(x=>x.post_id===p.id&&x.emoji===e).length;if(n||mine)action.append(btn(e+' '+n,()=>toggleReaction(p.id,e,mine),mine?'chosen':''))}
 action.append(btn('☺ React',()=>{const choice=prompt('React with 👍 ❤️ 😂 🍻 or 🔥','🍻');if(['👍','❤️','😂','🍻','🔥'].includes(choice))toggleReaction(p.id,choice,reacts.some(x=>x.post_id===p.id&&x.emoji===choice&&x.user_id===user.id))}));
 if(p.author_id===user.id||member.role==='admin')action.append(btn('Delete',async()=>{if(!confirm('Delete this message?'))return;const {error}=await api.from('lounge_posts').delete().eq('id',p.id);if(error)status(error.message,true);else{data=data.filter(x=>x.id!==p.id);await renderMessages()}}));
