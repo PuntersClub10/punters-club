@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en-AU">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>The Club Lounge • Punters Club</title><meta name="theme-color" content="#0b1929">
+<title>The Club Lounge • Punters Club</title><meta name="theme-color" content="#0b1929"><link rel="manifest" href="/lounge.webmanifest"><link rel="icon" href="/lounge-icon.svg" type="image/svg+xml">
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:dark;--bg:#081727;--panel:#142b43;--line:#31506c;--text:#f6fafc;--muted:#b3c7da;--gold:#ffcc65;--mint:#82e0b9}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text)}
@@ -64,6 +64,9 @@ header{flex:0 0 auto;min-height:0}
  #composer{padding:6px 8px max(8px,env(safe-area-inset-bottom))}
 }
 
+#pushBanner{background:#203951;border-bottom:1px solid #42607a;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;font-size:12px;flex:0 0 auto}
+#pushBanner button{font-size:12px;padding:9px 11px;min-height:36px;flex-shrink:0}
+@media(max-width:580px){#pushBanner{padding:7px 9px;gap:5px;flex-wrap:wrap}#pushBanner button{min-height:38px}}
 /* Compact navigation and accessible controls on narrow phones. */
 header{gap:10px;align-items:center}
 header .brand{min-width:0;flex:0 1 auto}
@@ -96,6 +99,7 @@ header .smallbutton{padding:7px 9px;font-size:12px}
 <div class="panel hidden" id="setup"><h2>Lounge setup</h2>Login is still being configured.</div>
 </section>
 <div id="chat" class="hidden">
+<div id="pushBanner" class="hidden" role="status"><span id="pushHelp">Never miss a message from the boys.</span><button id="enablePush" class="primary hidden" type="button">🔔 Enable notifications</button></div>
 <div id="feed" role="log" aria-label="Club conversation" aria-live="off"><button id="older" type="button">↑ Load earlier messages</button><div id="messages"></div></div>
 <button id="jump" class="hidden">↓ New messages</button>
 <div id="composer">
@@ -112,6 +116,40 @@ const el=id=>document.getElementById(id), show=id=>el(id).classList.remove('hidd
 let statusTimer=null;
 const status=(t,bad=false)=>{const box=el('status');box.textContent=t;box.className=bad?'error':'ok';if(statusTimer)clearTimeout(statusTimer);if(t)statusTimer=setTimeout(()=>{if(box.textContent===t)box.textContent=''},bad?11000:4000)};
 const api=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const PUSH_PUBLIC_KEY="BIuUYhP0IpaXsIh4QYiIBpAtN5rYtqJh0jn33Mw-QewFbMRvsjI_ZdPc0eXVwxCojq8Khiv47PoAxckUZGNxs9Q";
+const isIphone=/iPhone|iPad|iPod/.test(navigator.userAgent);
+const isStandalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+function decodeBase64Url(base64){const str=atob((base64+"=".repeat((4-base64.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(str,ch=>ch.charCodeAt(0))}
+async function updatePushStatus(){
+ if(!user||!member)return;
+ const banner=el('pushBanner'),help=el('pushHelp'),button=el('enablePush');show('pushBanner');hide('enablePush');
+ if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){help.textContent="This browser cannot receive background notifications. You can still use the live chat.";return}
+ if(isIphone&&!isStandalone){help.textContent="iPhone alerts: open in Safari → Share → Add to Home Screen. Open the new Lounge icon, then enable notifications.";return}
+ if(Notification.permission==="denied"){help.textContent="Notifications are blocked. Allow them in your phone settings to receive Lounge alerts.";return}
+ const saved=await navigator.serviceWorker.getRegistration("/lounge.html");
+ const subscription=await saved?.pushManager.getSubscription();
+ if(subscription&&Notification.permission==="granted"){help.textContent="🔔 Notifications enabled on this device";return}
+ help.textContent="Get an alert when another punter posts, even with the Lounge closed.";
+ show('enablePush');
+}
+el('enablePush').onclick=async()=>{
+ const button=el('enablePush');button.disabled=true;
+ try{
+  if(isIphone&&!isStandalone){status("Open the Lounge from its iPhone Home Screen icon to enable alerts.",true);return}
+  if(!("Notification" in window)||!("serviceWorker" in navigator)){status("This device does not support browser push alerts.",true);return}
+  // Permission request is called at the start of the member's click for iPhone user activation.
+  const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
+  if(permission!=="granted"){status("Notifications not allowed on this device.",true);return}
+  const registration=await navigator.serviceWorker.register("/lounge-sw.js",{scope:"/"});
+  const existing=await registration.pushManager.getSubscription();
+  const subscription=existing||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeBase64Url(PUSH_PUBLIC_KEY)});
+  const push=subscription.toJSON();
+  const {error}=await api.from("lounge_push_subscriptions").upsert({user_id:user.id,endpoint:subscription.endpoint,p256dh:push.keys.p256dh,auth_secret:push.keys.auth},{onConflict:"endpoint"});
+  if(error)throw error;
+  status("🔔 Club notifications enabled on this device.");
+ }catch(err){status("Unable to enable notifications: "+(err?.message||"please try again"),true)}
+ finally{button.disabled=false;await updatePushStatus()}
+};
 let user=null,member=null,needsPassword=/(?:^|[&#?])type=(?:invite|recovery)(?:[&#]|$)/.test(location.hash+' '+location.search);
 let data=[],earliest=null,hasOlder=true,loading=false,channel=null,reply=null,reactions=[],images=[];
 let notifyRefresh=null,lastDay='',busy=false,pollTimer=null,pastedPhotos=[];
@@ -127,7 +165,7 @@ user=result.user;show('signout');
 if(needsPassword){show('passwordSetup');el('authscreen').classList.remove('hidden');return}
 const {data:profile,error:err}=await api.from('lounge_members').select('nickname,role,approved').eq('user_id',user.id).maybeSingle();
 if(err||!profile?.approved){show('pending');el('authscreen').classList.remove('hidden');return}
-member=profile;if(member.role==='admin')show('adminLink');else hide('adminLink');el('identity').textContent=member.nickname;el('authscreen').classList.add('hidden');show('chat');
+member=profile;if(member.role==='admin')show('adminLink');else hide('adminLink');el('identity').textContent=member.nickname;el('authscreen').classList.add('hidden');show('chat');updatePushStatus().catch(()=>{});
 if(channel)await api.removeChannel(channel);
 channel=api.channel('club-lounge-live').on('postgres_changes',{event:'*',schema:'public',table:'lounge_posts'},debounceRefresh).on('postgres_changes',{event:'*',schema:'public',table:'lounge_reactions'},debounceRefresh).on('postgres_changes',{event:'*',schema:'public',table:'lounge_images'},debounceRefresh).subscribe();
 await loadLatest(false);if(!pollTimer)pollTimer=setInterval(()=>{if(!document.hidden&&user&&member)loadLatest(true)},30000);
@@ -295,6 +333,7 @@ if(paths.length){
 }
 postedId=null;
 el('text').value='';el('file').value='';pastedPhotos=[];el('fileInfo').textContent='';reply=null;hide('replyPreview');status('Sent ✓');await loadLatest(true);scrollBottom();
+api.functions.invoke("lounge-push",{body:{post_id:p.id}}).then(({error})=>{if(error)console.warn("Lounge notification delivery could not be confirmed",error)}).catch(err=>console.warn("Lounge push error",err));
 }catch(err){
  // Do not leave a visible photo-only message with missing attachments.
  if(postedId)await api.from('lounge_posts').delete().eq('id',postedId);
