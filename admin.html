@@ -23,6 +23,12 @@ label{font-size:13px;display:block;color:var(--muted);font-weight:650;margin-bot
 <section id="denied" class="card hidden"><h2>Private administrator area</h2><p>This account does not have administrator permission.</p><button id="deniedSignout">Sign out</button></section>
 <section id="dashboard" class="hidden">
 <div class="row"><div class="stack"><span id="identity" class="pill ok">Fab · Administrator</span><span class="pill">Only approved admins can access official records</span></div><button id="logout">Sign out</button></div>
+<div class="card" id="pilotInvites">
+<h2>🍻 Club Lounge pilot invitations</h2>
+<p class="sub">Invite Sav and Webby to join you in The Club Lounge. Each gets a personal email link to choose a password and enable phone notifications. These are ordinary member accounts, with no access to your private finance records.</p>
+<div class="stack"><button id="inviteSav" type="button">✉ Invite Sav</button><button id="inviteWebby" type="button">✉ Invite Webby</button></div>
+<p id="inviteStatus" class="sub" role="status" aria-live="polite">Invitations are only sent when you tap the corresponding button.</p>
+</div>
 <div class="note"><strong>Official figures only.</strong> The Club Lounge is for chatting and personal bets too. Nothing posted there automatically becomes a club return. Only entries you confirm here are official. <strong>Publishing to the existing public graphs still requires reconciliation.</strong></div>
 <div class="card">
 <h2>Choose the betting week</h2><div class="grid"><div><label for="weekDate">Week ending (Saturday)</label><input id="weekDate" type="date"></div><div><label for="existing">Previously entered weeks</label><select id="existing"><option value="">Select a saved week…</option></select></div></div>
@@ -68,6 +74,20 @@ el('identity').textContent=profile.nickname+' · Administrator';show('dashboard'
 api.auth.onAuthStateChange(e=>{if(e==='SIGNED_IN'||e==='SIGNED_OUT')setTimeout(init,0)});
 el('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;const {error}=await api.auth.signInWithPassword({email:el('email').value,password:el('password').value});b.disabled=false;if(error)say(error.message,true)};
 el('logout').onclick=el('deniedSignout').onclick=async()=>{await api.auth.signOut();week=null;hide('weekEditor');say('Signed out')};
+async function invitePilotMember(nickname,id){
+ const button=el(id);button.disabled=true;
+ el('inviteStatus').textContent='Requesting '+nickname+'’s invitation…';
+ try{
+  const {data,error}=await api.functions.invoke('invite-pilot-punter',{body:{nickname}});
+  if(error)throw new Error(data?.error||error.message);
+  if(!data?.ok)throw new Error(data?.error||'Invitation not confirmed');
+  el('inviteStatus').textContent='✓ '+nickname+'’s invitation requested. Ask him to check his email and follow the link to set a password.';
+  button.textContent='✓ '+nickname+' invited';button.disabled=true;
+ }catch(err){el('inviteStatus').textContent='Could not invite '+nickname+': '+(err.message||'Please retry.');button.disabled=false}
+}
+el('inviteSav').onclick=()=>invitePilotMember('Sav','inviteSav');
+el('inviteWebby').onclick=()=>invitePilotMember('Webby','inviteWebby');
+
 async function loadWeeks(){const {data,error}=await api.from('club_admin_weeks').select('id,week_ending,status,notes,confirmed_at').order('week_ending',{ascending:false}).limit(100);
 if(error){say('Could not load weeks: '+error.message,true);return}weeks=data||[];const select=el('existing');select.replaceChildren(new Option('Select a saved week…',''));for(const w of weeks)select.add(new Option(w.week_ending+' · '+w.status,w.id));if(week)select.value=week.id;}
 el('existing').onchange=()=>{const w=weeks.find(x=>x.id===el('existing').value);if(w)el('weekDate').value=w.week_ending};
