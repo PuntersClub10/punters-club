@@ -78,9 +78,15 @@ async function invitePilotMember(nickname,id){
  const button=el(id);button.disabled=true;
  el('inviteStatus').textContent='Requesting '+nickname+'’s invitation…';
  try{
-  const {data,error}=await api.functions.invoke('invite-pilot-punter',{body:{nickname}});
-  if(error)throw new Error(data?.error||error.message);
-  if(!data?.ok)throw new Error(data?.error||'Invitation not confirmed');
+  const {data:sessionData,error:sessionError}=await api.auth.getSession();
+  if(sessionError||!sessionData.session?.access_token)throw new Error('Please sign out and sign in again before inviting members.');
+  const response=await fetch(SUPABASE_URL+'/functions/v1/invite-pilot-punter',{
+   method:'POST',
+   headers:{'content-type':'application/json','authorization':'Bearer '+sessionData.session.access_token,'apikey':SUPABASE_ANON_KEY},
+   body:JSON.stringify({nickname})
+  });
+  const data=await response.json().catch(()=>({error:'Invitation service returned an unreadable response'}));
+  if(!response.ok||!data?.ok)throw new Error(data?.error||('Invitation service returned '+response.status));
   el('inviteStatus').textContent='✓ '+nickname+'’s invitation requested. Ask him to check his email and follow the link to set a password.';
   button.textContent='✓ '+nickname+' invited';button.disabled=true;
  }catch(err){el('inviteStatus').textContent='Could not invite '+nickname+': '+(err.message||'Please retry.');button.disabled=false}
