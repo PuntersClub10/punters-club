@@ -169,10 +169,16 @@ for(const id of ['login','pending','passwordSetup','chat','setup'])hide(id);
 const {data:result,error}=await api.auth.getUser();
 if(error||!result.user){user=null;show('login');el('authscreen').classList.remove('hidden');hide('signout');hide('changePassword');return}
 user=result.user;show('signout');
-if(needsPassword){show('passwordSetup');el('authscreen').classList.remove('hidden');return}
-const {data:profile,error:err}=await api.from('lounge_members').select('nickname,role,approved').eq('user_id',user.id).maybeSingle();
+const {data:profile,error:err}=await api.from('lounge_members').select('nickname,role,approved,password_setup_required').eq('user_id',user.id).maybeSingle();
 if(err||!profile?.approved){show('pending');el('authscreen').classList.remove('hidden');return}
-member=profile;if(member.role==='admin')show('adminLink');else hide('adminLink');show('changePassword');el('identity').textContent=member.nickname;el('authscreen').classList.add('hidden');show('chat');updatePushStatus().catch(()=>{});
+member=profile;
+if(needsPassword||profile.password_setup_required){
+ hide('changePassword');show('passwordSetup');el('authscreen').classList.remove('hidden');
+ el('cancelPassword').classList.toggle('hidden',!!profile.password_setup_required);
+ if(profile.password_setup_required)status('Welcome to The Club Lounge! Please choose your password before continuing.');
+ return
+}
+if(member.role==='admin')show('adminLink');else hide('adminLink');show('changePassword');el('identity').textContent=member.nickname;el('authscreen').classList.add('hidden');show('chat');updatePushStatus().catch(()=>{});
 if(channel)await api.removeChannel(channel);
 channel=api.channel('club-lounge-live').on('postgres_changes',{event:'*',schema:'public',table:'lounge_posts'},debounceRefresh).on('postgres_changes',{event:'*',schema:'public',table:'lounge_reactions'},debounceRefresh).on('postgres_changes',{event:'*',schema:'public',table:'lounge_images'},debounceRefresh).subscribe();
 await loadLatest(false);if(!pollTimer)pollTimer=setInterval(()=>{if(!document.hidden&&user&&member)loadLatest(true)},30000);
@@ -180,8 +186,22 @@ await loadLatest(false);if(!pollTimer)pollTimer=setInterval(()=>{if(!document.hi
 el('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;const {error}=await api.auth.signInWithPassword({email:el('email').value,password:el('password').value});b.disabled=false;status(error?error.message:'Signed in',!!error)};
 el('forgot').onclick=async()=>{const email=el('email').value.trim();if(!email){status('Enter your email first.',true);return}const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo:'https://punter-club-2026-2027.onrender.com/lounge.html'});status(error?(error.status===429?'Please check your email before making another request.':error.message):'If your account exists, a password link has been sent.',!!error)};
 el('changePassword').onclick=()=>{needsPassword=true;start()};
-el('cancelPassword').onclick=()=>{needsPassword=false;start()};
-el('passwordForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;const {error}=await api.auth.updateUser({password:el('newPassword').value});b.disabled=false;if(error){status(error.message,true);return}needsPassword=false;history.replaceState({},'',location.pathname);status('Password saved. Welcome!');await start()};
+el('cancelPassword').onclick=()=>{if(member?.password_setup_required)return;needsPassword=false;start()};
+el('passwordForm').onsubmit=async e=>{
+ e.preventDefault();const b=e.submitter;b.disabled=true;
+ try{
+  const {error}=await api.auth.updateUser({password:el('newPassword').value});
+  if(error)throw error;
+  if(member?.password_setup_required){
+   const {error:flagError}=await api.from('lounge_members').update({password_setup_required:false}).eq('user_id',user.id);
+   if(flagError)throw new Error('Password saved, but setup could not be completed: '+flagError.message);
+   member.password_setup_required=false;
+  }
+  el('newPassword').value='';needsPassword=false;history.replaceState({},'',location.pathname);
+  status('Password saved. Welcome!');await start();
+ }catch(error){status(error.message||'Password setup failed.',true)}
+ finally{b.disabled=false}
+};
 el('signout').onclick=async()=>{hide('adminLink');hide('changePassword');if(channel){await api.removeChannel(channel);channel=null}await api.auth.signOut();status('Signed out');el('identity').textContent=''};
 function updatePhotoCount(){const n=pastedPhotos.length+el('file').files.length;el('fileInfo').textContent=n?n+' attachment(s) ready to send':''}
 el('file').onchange=updatePhotoCount;
