@@ -1,0 +1,19 @@
+{
+  "id": "/lounge.html",
+  "name": "The Club Lounge — Punters Club",
+  "short_name": "Club Lounge",
+  "description": "Private Punters Club member chat",
+  "start_url": "/lounge.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#081727",
+  "theme_color": "#102840",
+  "icons": [
+    {
+      "src": "/lounge-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
