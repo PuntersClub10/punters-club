@@ -340,7 +340,10 @@ if(paths.length){
 }
 postedId=null;
 el('text').value='';el('file').value='';pastedPhotos=[];el('fileInfo').textContent='';reply=null;hide('replyPreview');status('Sent ✓');await loadLatest(true);scrollBottom();
-api.functions.invoke("lounge-push",{body:{post_id:p.id}}).then(({error})=>{if(error)console.warn("Lounge notification delivery could not be confirmed",error)}).catch(err=>console.warn("Lounge push error",err));
+api.auth.getSession().then(({data:sessionData})=>{
+ const access=sessionData.session?.access_token;if(!access)return;
+ return fetch(SUPABASE_URL+'/functions/v1/lounge-push',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+access,'apikey':SUPABASE_ANON_KEY},body:JSON.stringify({post_id:p.id})});
+}).then(response=>{if(response&&!response.ok)console.warn('Lounge notification service returned',response.status)}).catch(err=>console.warn('Lounge notification delivery could not be confirmed',err));
 }catch(err){
  // Do not leave a visible photo-only message with missing attachments.
  if(postedId)await api.from('lounge_posts').delete().eq('id',postedId);
