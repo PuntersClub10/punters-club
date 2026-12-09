@@ -278,17 +278,28 @@ if(!body&&!files.length){status('Type a message or attach a photo or PDF.',true)
 if(files.length>20){status('Maximum 20 attachments per message.',true);return}
 if(files.some(x=>!['image/jpeg','image/png','image/webp','application/pdf'].includes(x.type)||(x.type==='application/pdf'?x.size>26214400:x.size>5242880))){status('Photos: up to 5 MB each. PDFs: up to 25 MB each.',true);return}
 busy=true;el('send').disabled=true;
+const paths=[];let postedId=null;
 try{
-const paths=[];for(const [i,f] of files.entries()){
+for(const [i,f] of files.entries()){
 const ext=f.type==='application/pdf'?'pdf':f.type==='image/png'?'png':f.type==='image/webp'?'webp':'jpg';const path=user.id+'/'+crypto.randomUUID()+'.'+ext;
 const {error}=await api.storage.from('lounge-slips').upload(path,f,{contentType:f.type,upsert:false});if(error)throw error;paths.push({path,name:f.name||('attachment.'+ext),mime_type:f.type});
 }
 
 const {data:p,error}=await api.from('lounge_posts').insert({author_id:user.id,body:body||'📎 Attachments',kind:'chat',reply_to:reply?.id||null}).select('id').single();
 if(error)throw error;
-if(paths.length){const {error:imgError}=await api.from('lounge_images').insert(paths.map((item,i)=>({post_id:p.id,image_path:item.path,original_name:item.name.slice(0,200),mime_type:item.mime_type,position:i})));if(imgError)throw imgError}
+postedId=p.id;
+if(paths.length){
+ const rows=paths.map((item,i)=>({post_id:p.id,image_path:item.path,original_name:item.name.slice(0,200),mime_type:item.mime_type,position:i}));
+ const {error:imgError}=await api.from('lounge_images').insert(rows);
+ if(imgError)throw imgError;
+}
 el('text').value='';el('file').value='';pastedPhotos=[];el('fileInfo').textContent='';reply=null;hide('replyPreview');status('Sent ✓');await loadLatest(true);scrollBottom();
-}catch(err){status('Could not send message: '+err.message,true)}
+}catch(err){
+ // Do not leave a visible photo-only message with missing attachments.
+ if(postedId)await api.from('lounge_posts').delete().eq('id',postedId);
+ if(paths.length)await api.storage.from('lounge-slips').remove(paths.map(x=>x.path));
+ status('Could not send; your message is still here to retry: '+err.message,true);
+}
 finally{busy=false;el('send').disabled=false}
 };
 await start();
