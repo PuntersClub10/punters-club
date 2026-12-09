@@ -45,6 +45,19 @@ header h1{font-size:clamp(20px,4vw,28px);margin:0}header small{color:var(--muted
 #replyPreview{padding:7px;background:#ffffff10;border-left:3px solid var(--gold);font-size:12px}
 #older{align-self:center}#noticeBox{font-size:12px;color:#c8d8e7}
 .files{display:flex;flex-direction:column;gap:6px;margin:8px 0}.files a{display:flex;gap:8px;align-items:center;background:#0b223a;border:1px solid #58728a;border-radius:10px;padding:12px;color:#e6f4fd;text-decoration:none;overflow-wrap:anywhere}.files a:hover{text-decoration:underline}
+.emoji-picker{position:fixed;inset:0;z-index:30;background:#000a;display:flex;align-items:flex-end;justify-content:center;padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.emoji-panel{width:min(100%,520px);max-height:min(78dvh,640px);display:flex;flex-direction:column;gap:10px;background:#172e48;border:1px solid #57718a;border-radius:18px;padding:16px;box-shadow:0 12px 42px #000a}
+.emoji-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.emoji-panel h3{margin:0;font-size:17px}
+.emoji-search{width:100%;padding:11px;border-radius:9px;background:#0b2035;color:#fff;border:1px solid #61788c;font-size:16px}
+.emoji-categories{display:flex;gap:6px;overflow-x:auto;padding:3px 0 7px;flex-shrink:0}
+.emoji-categories button{font-size:20px;min-width:43px;min-height:42px;padding:5px;border-radius:9px;background:#ffffff12;border:1px solid #ffffff15}
+.emoji-categories button.active{background:#f9c85b42;border-color:#f9c85b}
+.emoji-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;overflow-y:auto;min-height:120px;max-height:390px;align-content:start}
+.emoji-grid button{font-size:26px;border:0;background:#ffffff0a;border-radius:9px;min-height:44px;display:grid;place-items:center;padding:4px}
+.emoji-grid button:active,.emoji-grid button:hover{background:#f9c85b38}
+.emoji-grid .emoji-empty{grid-column:1/-1;color:#c6d6e2;text-align:center;padding:16px}
+@media(max-width:380px){.emoji-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 #photoViewer{position:fixed;inset:0;background:#000e;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px}
 #photoViewer img{max-width:95%;max-height:90%;object-fit:contain}#photoViewer button{position:absolute;top:15px;right:15px}
 @media(max-width:580px){header{padding:8px 10px}header h1{font-size:19px}header small{font-size:10px}#chat{height:calc(100dvh - 75px)}#feed{padding:10px 8px}.bubble{max-width:94%}#composer{padding:7px}#file{max-width:140px}#aboveComposer select{max-width:90px}.images img{height:125px}}
@@ -121,6 +134,7 @@ header .smallbutton{padding:7px 9px;font-size:12px}
 <div id="fileInfo" aria-live="polite"></div>
 <form id="messageForm"><div id="composeRow"><textarea id="text" rows="1" maxlength="2000" placeholder="Message the boys…" aria-label="Message to the boys"></textarea><button class="primary" id="send" type="submit">Send ➤</button></div></form>
 </div></div>
+<div id="emojiPicker" class="emoji-picker hidden" role="dialog" aria-modal="true" aria-label="Choose message reaction"><div class="emoji-panel"><div class="emoji-top"><h3>React with an emoji 😁</h3><button type="button" id="closeEmojiPicker" aria-label="Close emoji picker">✕ Close</button></div><input id="emojiSearch" class="emoji-search" type="search" placeholder="Search emojis: laugh, horse, beer…" aria-label="Search reaction emojis"><div id="emojiCategories" class="emoji-categories" aria-label="Emoji categories"></div><div id="emojiGrid" class="emoji-grid" aria-label="Choose a reaction"></div></div></div>
 <div id="photoViewer" class="hidden"><button id="closeViewer">✕ Close</button><img id="viewerImage" alt="Betting slip"></div>
 <script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.8';
@@ -400,12 +414,41 @@ if(p.author_id===user.id&&p.kind==='chat')action.append(btn('✏️ Edit',async(
 }));
 action.append(btn('↩ Reply',()=>{reply=p;el('replyPreview').textContent='Reply to '+(p.bot_name==='Arthur'?'Arthur':names[p.author_id]||'Member')+': '+p.body.slice(0,120)+'  ×';show('replyPreview');el('text').focus()}));
 for(const e of ['👍','❤️','😂','🍻','🔥']){const mine=reacts.some(x=>x.post_id===p.id&&x.emoji===e&&x.user_id===user.id);const n=reacts.filter(x=>x.post_id===p.id&&x.emoji===e).length;if(n||mine)action.append(btn(e+' '+n,()=>toggleReaction(p.id,e,mine),mine?'chosen':''))}
-action.append(btn('☺ React',()=>{const choice=prompt('React with 👍 ❤️ 😂 🍻 or 🔥','🍻');if(['👍','❤️','😂','🍻','🔥'].includes(choice))toggleReaction(p.id,choice,reacts.some(x=>x.post_id===p.id&&x.emoji===choice&&x.user_id===user.id))}));
+action.append(btn('😀 React',()=>openEmojiPicker(p.id,reacts)));
 if(p.author_id===user.id||member.role==='admin')action.append(btn('Delete',async()=>{if(!confirm('Delete this message?'))return;const {error}=await api.from('lounge_posts').delete().eq('id',p.id);if(error)status(error.message,true);else{data=data.filter(x=>x.id!==p.id);await renderMessages()}}));
 bubble.append(action);fragment.append(bubble);
 }
 if(startIndex>0)messages.append(fragment);else messages.replaceChildren(fragment);
 }
+const emojiSets=[
+ {name:'Popular',icon:'⭐',items:'👍:like 👎:dislike ❤️:love 😂:laugh 🤣:rofl 😍:heart-eyes 😎:cool 🥳:celebrate 👏:clap 🙌:cheer 🔥:fire 🍻:beer 🏇:horse-racing 🐎:horse 💩:poop 🦆:duck 🤦:facepalm'},
+ {name:'Faces',icon:'😀',items:'😀:grin 😁:smile 😆:laugh 😅:sweat 😂:laugh 🤣:rofl 😊:happy 😉:wink 😍:love 🥰:love 😘:kiss 😜:cheeky 🤪:crazy 🤔:thinking 🧐:curious 🤨:raised-brow 🙄:eyeroll 😏:smirk 😬:grimace 😭:cry 😢:sad 😡:angry 🤬:swear 😱:shock 😴:asleep 🤯:mindblown 🥴:woozy 🤢:ill 😇:angel 😈:devil 🤡:clown 🫣:peek 🥹:tears 🤭:giggle 😋:yum'},
+ {name:'Hands',icon:'👏',items:'👍:like 👎:dislike 👏:clap 🙌:cheers 🤝:handshake ✌️:peace 🤞:fingers-crossed 👊:fist 🤜:fist 🤛:fist 💪:strong 🫶:heart-hands 👌:okay 👋:wave 🤦:facepalm 🤷:shrug 🙏:please 🖕:middle-finger'},
+ {name:'Club',icon:'🏇',items:'🏇:horse-racing 🐎:horse 🏆:trophy 🥇:gold 🥈:silver 🥉:bronze 🎯:bullseye 💰:money 💸:lost-money 💵:cash 🎲:dice 🃏:cards 🍀:luck 🤞:fingers-crossed 🍻:beer 🍺:beer 🍷:wine 🥂:toast 🥃:whisky 🍾:champagne 🦆:duck 🐴:horse 🐌:snail 🐢:slow 🚀:rocket 📉:down 📈:up 🔥:fire 💩:poop 🤡:clown'},
+ {name:'Hearts',icon:'❤️',items:'❤️:heart 🩷:pink-heart 🧡:orange-heart 💛:yellow-heart 💚:green-heart 💙:blue-heart 💜:purple-heart 🖤:black-heart 🤍:white-heart 💔:broken-heart 💯:hundred 💥:bang ✨:sparkles 🌟:star ⭐:star 🎉:party 🥳:celebrate 🎊:confetti'},
+ {name:'Animals',icon:'🐶',items:'🐶:dog 🐱:cat 🦆:duck 🐎:horse 🐴:horse 🐐:goat 🐑:sheep 🦄:unicorn 🦁:lion 🐅:tiger 🐢:turtle 🐌:snail 🦥:sloth 🐒:monkey 🐸:frog 🐔:chicken 🐷:pig 🐻:bear 🦊:fox 🐝:bee'},
+ {name:'Food',icon:'🍻',items:'🍻:beer 🍺:beer 🍷:wine 🍾:champagne 🥂:toast 🍸:cocktail 🥃:whisky ☕:coffee 🍕:pizza 🍔:burger 🍟:chips 🥩:steak 🌮:taco 🌭:hotdog 🥓:bacon 🍿:popcorn 🍩:donut 🎂:cake'}
+].map(x=>({...x,entries:x.items.split(' ').map(item=>{const i=item.indexOf(':');return {emoji:item.slice(0,i),keyword:item.slice(i+1)}})}));
+let emojiTarget=null,emojiReactions=[];
+function closeEmojiPicker(){hide('emojiPicker');emojiTarget=null;emojiReactions=[]}
+function showEmojiChoices(category=0){
+ const search=el('emojiSearch').value.trim().toLowerCase(),tabs=el('emojiCategories'),grid=el('emojiGrid');
+ tabs.replaceChildren();
+ emojiSets.forEach((set,i)=>{const tab=btn(set.icon,()=>{el('emojiSearch').value='';showEmojiChoices(i)},i===category?'active':'');tab.title=set.name;tab.setAttribute('aria-label',set.name);tabs.append(tab)});
+ const options=search?[...new Map(emojiSets.flatMap(set=>set.entries).filter(x=>x.keyword.includes(search)||x.emoji.includes(search)).map(x=>[x.emoji,x])).values()]:emojiSets[category].entries;
+ grid.replaceChildren();
+ if(!options.length)grid.append(div('emoji-empty','No matching emoji — try a different search'));
+ for(const item of options){const b=btn(item.emoji,async()=>{
+  const target=emojiTarget;if(!target)return;
+  const mine=emojiReactions.some(x=>x.post_id===target&&x.emoji===item.emoji&&x.user_id===user.id);
+  closeEmojiPicker();await toggleReaction(target,item.emoji,mine);
+ });b.title=item.keyword;b.setAttribute('aria-label',item.keyword);grid.append(b)}
+}
+function openEmojiPicker(postId,reactions){emojiTarget=postId;emojiReactions=reactions;el('emojiSearch').value='';showEmojiChoices(0);show('emojiPicker');el('emojiSearch').focus()}
+el('closeEmojiPicker').onclick=closeEmojiPicker;
+el('emojiPicker').onclick=e=>{if(e.target===el('emojiPicker'))closeEmojiPicker()};
+el('emojiSearch').oninput=()=>showEmojiChoices(0);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!el('emojiPicker').classList.contains('hidden'))closeEmojiPicker()});
 async function toggleReaction(postId,emoji,mine){
 const q=api.from('lounge_reactions');
 const {error}=mine?await q.delete().eq('post_id',postId).eq('user_id',user.id).eq('emoji',emoji):await q.insert({post_id:postId,user_id:user.id,emoji});
