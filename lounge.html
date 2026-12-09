@@ -413,7 +413,7 @@ if(p.author_id===user.id&&p.kind==='chat')action.append(btn('✏️ Edit',async(
  editingPostId=p.id;editingDraft=p.body;await renderMessages();
 }));
 action.append(btn('↩ Reply',()=>{reply=p;el('replyPreview').textContent='Reply to '+(p.bot_name==='Arthur'?'Arthur':names[p.author_id]||'Member')+': '+p.body.slice(0,120)+'  ×';show('replyPreview');el('text').focus()}));
-for(const e of ['👍','❤️','😂','🍻','🔥']){const mine=reacts.some(x=>x.post_id===p.id&&x.emoji===e&&x.user_id===user.id);const n=reacts.filter(x=>x.post_id===p.id&&x.emoji===e).length;if(n||mine)action.append(btn(e+' '+n,()=>toggleReaction(p.id,e,mine),mine?'chosen':''))}
+const quickReactions=['👍','❤️','😂','🍻','🔥'];const savedReactions=[...new Set(reacts.filter(x=>x.post_id===p.id).map(x=>x.emoji))];const orderedReactions=[...quickReactions.filter(e=>savedReactions.includes(e)),...savedReactions.filter(e=>!quickReactions.includes(e)).sort()];for(const e of orderedReactions){const mine=reacts.some(x=>x.post_id===p.id&&x.emoji===e&&x.user_id===user.id);const n=reacts.filter(x=>x.post_id===p.id&&x.emoji===e).length;action.append(btn(e+' '+n,()=>toggleReaction(p.id,e,mine),mine?'chosen':''))}
 action.append(btn('😀 React',()=>openEmojiPicker(p.id,reacts)));
 if(p.author_id===user.id||member.role==='admin')action.append(btn('Delete',async()=>{if(!confirm('Delete this message?'))return;const {error}=await api.from('lounge_posts').delete().eq('id',p.id);if(error)status(error.message,true);else{data=data.filter(x=>x.id!==p.id);await renderMessages()}}));
 bubble.append(action);fragment.append(bubble);
