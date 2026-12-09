@@ -67,7 +67,12 @@ header{flex:0 0 auto;min-height:0}
 #pushBanner{background:#203951;border-bottom:1px solid #42607a;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;font-size:12px;flex:0 0 auto}
 #pushBanner button{font-size:12px;padding:9px 11px;min-height:36px;flex-shrink:0}
 @media(max-width:580px){#pushBanner{padding:7px 9px;gap:5px;flex-wrap:wrap}#pushBanner button{min-height:38px}}
-/* Compact navigation and accessible controls on narrow phones. */
+#authscreen .togglePass{display:flex;align-items:center;gap:8px;margin-top:12px}
+#authscreen .togglePass input{width:auto;min-width:16px;accent-color:var(--gold)}
+#resetHelp{font-size:12px}
+#forgot{min-height:44px}
+#passwordForm button.primary{min-height:44px}
+ /* Compact navigation and accessible controls on narrow phones. */
 header{gap:10px;align-items:center}
 header .brand{min-width:0;flex:0 1 auto}
 header .links{flex:0 0 auto;max-width:75%;justify-content:flex-end}
@@ -91,10 +96,10 @@ header .smallbutton{padding:7px 9px;font-size:12px}
 <div id="status" role="status" aria-live="polite"></div>
 <section id="authscreen">
 <div class="panel hidden" id="login">
-<h2>Members' sign in</h2><p class="muted">Private to approved punters. Ask Fab for an invitation.</p>
+<h2>Welcome to The Club Lounge</h2><p class="muted">Existing members: sign in with the password you chose. New members: open your personal invitation email first, then choose a password before joining the chat.</p>
 <form id="loginForm"><label>Email<input id="email" type="email" autocomplete="email" required></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button type="submit" class="primary">Sign in</button></form>
-<button id="forgot">Set or reset my password</button></div>
-<div class="panel hidden" id="passwordSetup"><h2>Set your Club Lounge password</h2><p class="muted">Choose your own private password. At least 12 characters.</p><form id="passwordForm"><input id="newPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="At least 12 characters"><p><button class="primary" type="submit">Save password</button> <button type="button" id="cancelPassword">Back to the Lounge</button></p></form></div>
+<p class="muted" id="signInHelp">No password yet? Open your invitation link on this phone. If that link no longer works, use the recovery option below once.</p><button id="forgot" type="button">Email me a password reset link</button><p class="muted" id="resetHelp">Check your inbox and spam folder. Repeated requests may be temporarily blocked by the email provider.</p></div>
+<div class="panel hidden" id="passwordSetup"><h2>Set your Club Lounge password</h2><p class="muted">Choose your own private password. At least 12 characters.</p><form id="passwordForm"><label for="newPassword">New password<input id="newPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="At least 12 characters"></label><label for="confirmPassword">Confirm password<input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="Enter the same password again"></label><label class="togglePass"><input id="showNewPasswords" type="checkbox"> Show passwords</label><p><button class="primary" type="submit">Save password and enter Lounge</button> <button type="button" id="cancelPassword">Back to the Lounge</button></p></form></div>
 <div class="panel hidden" id="pending"><h2>Membership pending</h2><p>You're signed in, but your account hasn't been approved by Fab.</p></div>
 <div class="panel hidden" id="setup"><h2>Lounge setup</h2>Login is still being configured.</div>
 </section>
@@ -189,21 +194,47 @@ if(channel)await api.removeChannel(channel);
 channel=api.channel('club-lounge-live').on('postgres_changes',{event:'*',schema:'public',table:'lounge_posts'},debounceRefresh).on('postgres_changes',{event:'*',schema:'public',table:'lounge_reactions'},debounceRefresh).on('postgres_changes',{event:'*',schema:'public',table:'lounge_images'},debounceRefresh).subscribe();
 await loadLatest(false);if(!pollTimer)pollTimer=setInterval(()=>{if(!document.hidden&&user&&member)loadLatest(true)},30000);
 }
-el('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;const {error}=await api.auth.signInWithPassword({email:el('email').value,password:el('password').value});b.disabled=false;status(error?error.message:'Signed in',!!error)};
-el('forgot').onclick=async()=>{const email=el('email').value.trim();if(!email){status('Enter your email first.',true);return}const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo:'https://punter-club-2026-2027.onrender.com/lounge.html'});status(error?(error.status===429?'Please check your email before making another request.':error.message):'If your account exists, a password link has been sent.',!!error)};
+el('loginForm').onsubmit=async e=>{
+ e.preventDefault();const b=e.submitter;b.disabled=true;
+ try{
+  const {error}=await api.auth.signInWithPassword({email:el('email').value.trim(),password:el('password').value});
+  if(error){
+   status(error.message==='Invalid login credentials'?'Email or password not recognised. If you never set a password, use your invitation link or the recovery option below.':error.message,true);
+   return
+  }
+  el('password').value='';status('Signed in successfully.');
+ }finally{b.disabled=false}
+};
+let resetRequestPending=false;
+el('forgot').onclick=async()=>{
+ if(resetRequestPending)return;
+ const email=el('email').value.trim();
+ if(!email||!el('email').checkValidity()){status('Enter your email address first, then tap the reset button once.',true);el('email').focus();return}
+ const btn=el('forgot');btn.disabled=true;resetRequestPending=true;
+ try{
+  const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo:'https://punter-club-2026-2027.onrender.com/lounge.html'});
+  if(error)status(error.status===429?'Email limit reached. Do not keep trying; use an existing reset email or try later.':('Could not send reset email: '+error.message),true);
+  else status('If this is a registered email, a reset link has been sent. Check your inbox and spam folder.');
+ }catch(error){status('Reset email unavailable. Please try again later.',true)}
+ finally{btn.disabled=false;resetRequestPending=false}
+};
+el('showNewPasswords').onchange=()=>{const type=el('showNewPasswords').checked?'text':'password';el('newPassword').type=type;el('confirmPassword').type=type};
 el('changePassword').onclick=()=>{needsPassword=true;start()};
 el('cancelPassword').onclick=()=>{if(member?.password_setup_required)return;needsPassword=false;start()};
 el('passwordForm').onsubmit=async e=>{
- e.preventDefault();const b=e.submitter;b.disabled=true;
+ e.preventDefault();
+ const password=el('newPassword').value;
+ if(password!==el('confirmPassword').value){status('Passwords do not match. Please enter the same password twice.',true);return}
+ const b=e.submitter;b.disabled=true;
  try{
-  const {error}=await api.auth.updateUser({password:el('newPassword').value});
+  const {error}=await api.auth.updateUser({password});
   if(error)throw error;
   if(member?.password_setup_required){
    const {error:flagError}=await api.from('lounge_members').update({password_setup_required:false}).eq('user_id',user.id);
    if(flagError)throw new Error('Password saved, but setup could not be completed: '+flagError.message);
    member.password_setup_required=false;
   }
-  el('newPassword').value='';needsPassword=false;history.replaceState({},'',location.pathname);
+  el('newPassword').value='';el('confirmPassword').value='';needsPassword=false;history.replaceState({},'',location.pathname);
   status('Password saved. Welcome!');await start();
  }catch(error){status(error.message||'Password setup failed.',true)}
  finally{b.disabled=false}
