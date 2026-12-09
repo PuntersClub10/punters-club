@@ -27,7 +27,12 @@ header h1{font-size:clamp(20px,4vw,28px);margin:0}header small{color:var(--muted
 .images img:only-child{height:auto;max-height:360px;object-fit:contain}
 .actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:4px}
 .actions button{font-size:12px;padding:5px 8px;background:#ffffff15;border:1px solid #ffffff23}
-.actions button.chosen{background:#ffcc6566}.actions .count{opacity:.9;font-size:11px}
+.actions button.chosen{background:#ffcc6566}
+.edit-message{margin:8px 0;display:flex;flex-direction:column;gap:8px}
+.edit-message textarea{width:100%;min-height:85px;resize:vertical;line-height:1.45;font-size:14px}
+.edit-message .edit-buttons{display:flex;gap:8px;flex-wrap:wrap}
+.edit-message .edit-buttons button{font-size:13px}
+.edited-label{color:var(--muted);font-size:11px;margin-left:5px}.actions .count{opacity:.9;font-size:11px}
 #jump{position:absolute;bottom:175px;right:20px;box-shadow:0 2px 10px #0008;z-index:2;background:var(--gold);color:#101e2c}
 #composer{background:#102840;border-top:1px solid var(--line);padding:9px 12px max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
 #composeRow{display:flex;align-items:flex-end;gap:7px}
@@ -175,6 +180,7 @@ el('enablePush').onclick=async()=>{
 };
 let user=null,member=null,needsPassword=/(?:^|[&#?])type=(?:invite|recovery)(?:[&#]|$)/.test(location.hash+' '+location.search);
 let data=[],earliest=null,hasOlder=true,loading=false,channel=null,reply=null,reactions=[],images=[];
+let editingPostId=null,editingDraft='';
 let notifyRefresh=null,lastDay='',busy=false,pollTimer=null,pastedPhotos=[];
 const nearBottom=()=>el('feed').scrollHeight-el('feed').scrollTop-el('feed').clientHeight<180;
 const scrollBottom=()=>{el('feed').scrollTop=el('feed').scrollHeight;hide('jump')};
@@ -314,15 +320,15 @@ quoteIds.length?api.from('lounge_posts').select('id,body').in('id',quoteIds):Pro
 ]);return {photos:p.data||[],reacts:r.data||[],members:m.data||[],quotes:q.data||[]};
 }
 async function loadLatest(keep,force=false){
-if(loading||!user)return;loading=true;
+if(loading||!user||editingPostId)return;loading=true;
 const feed=el('feed'),wasAtEnd=nearBottom(),previousTop=feed.scrollTop,previousHeight=feed.scrollHeight,oldLast=data.length?data[data.length-1].id:null;
-const {data:rows,error}=await api.from('lounge_posts').select('id,author_id,body,kind,reply_to,image_path,pinned,created_at').order('created_at',{ascending:false}).limit(100);
+const {data:rows,error}=await api.from('lounge_posts').select('id,author_id,body,kind,reply_to,image_path,pinned,created_at,edited_at').order('created_at',{ascending:false}).limit(100);
 if(error){status('Unable to load feed: '+error.message,true);loading=false;return}
 const next=[...rows].reverse();const oldRows=data.slice();if(!keep||!data.length){data=next;earliest=data[0]?.created_at||null;hasOlder=rows.length===100}
 else{
 const map=new Map(data.map(x=>[x.id,x]));for(const x of next)map.set(x.id,x);data=[...map.values()].sort((a,b)=>a.created_at.localeCompare(b.created_at));
 }
-if(keep&&!force&&oldRows.length===data.length&&oldRows.every((p,i)=>{const q=data[i];return p.id===q.id&&p.body===q.body&&p.kind===q.kind&&p.reply_to===q.reply_to&&p.image_path===q.image_path})){loading=false;return}
+if(keep&&!force&&oldRows.length===data.length&&oldRows.every((p,i)=>{const q=data[i];return p.id===q.id&&p.body===q.body&&p.kind===q.kind&&p.reply_to===q.reply_to&&p.image_path===q.image_path&&p.edited_at===q.edited_at})){loading=false;return}
 const appendOnly=keep&&oldRows.length>0&&data.length>oldRows.length&&oldRows.every((p,i)=>data[i].id===p.id);
 await renderMessages(appendOnly?oldRows.length:0);
 loading=false;
@@ -330,7 +336,7 @@ if(!keep||wasAtEnd){scrollBottom()}else{feed.scrollTop=previousTop;if(data.lengt
 }
 async function loadOlder(){
 if(loading||!hasOlder||!earliest)return;loading=true;const feed=el('feed'),oldH=feed.scrollHeight;
-const {data:rows,error}=await api.from('lounge_posts').select('id,author_id,body,kind,reply_to,image_path,pinned,created_at').lt('created_at',earliest).order('created_at',{ascending:false}).limit(100);
+const {data:rows,error}=await api.from('lounge_posts').select('id,author_id,body,kind,reply_to,image_path,pinned,created_at,edited_at').lt('created_at',earliest).order('created_at',{ascending:false}).limit(100);
 if(error){status(error.message,true);loading=false;return}
 const earlier=[...rows].reverse();data=earlier.concat(data);earliest=data[0]?.created_at||null;hasOlder=rows.length===100;
 await renderMessages();feed.scrollTop=feed.scrollHeight-oldH;loading=false
@@ -354,9 +360,27 @@ let day=startIndex>0?date(data[startIndex-1].created_at):'';
 for(const p of visible){
 const d=date(p.created_at);if(d!==day){fragment.append(div('day',d));day=d}
 const bubble=div('bubble'+(p.author_id===user.id?' me':''));
-const head=div('head');head.append(div('',names[p.author_id]||'Member'));head.append(div('time',time(p.created_at)));if(p.kind!=='chat')head.append(div('type',p.kind));bubble.append(head);
+const head=div('head');head.append(div('',names[p.author_id]||'Member'));const timestamp=div('time',time(p.created_at));if(p.edited_at)timestamp.append(div('edited-label','(edited)'));head.append(timestamp);if(p.kind!=='chat')head.append(div('type',p.kind));bubble.append(head);
 if(p.reply_to)bubble.append(div('quote',quotesMap[p.reply_to]||'Earlier message'));
-bubble.append(messageText(p.body));
+if(editingPostId===p.id){
+ const editor=div('edit-message'),field=document.createElement('textarea');
+ field.maxLength=2000;field.value=editingDraft;field.setAttribute('aria-label','Edit your message');
+ field.oninput=()=>{editingDraft=field.value};
+ const buttons=div('edit-buttons');
+ const save=btn('💾 Save',async()=>{
+  const next=field.value.trim();
+  if(!next){status('Message cannot be empty.',true);field.focus();return}
+  if(next===p.body){editingPostId=null;editingDraft='';await renderMessages();return}
+  save.disabled=true;
+  const {data:updated,error}=await api.from('lounge_posts').update({body:next}).eq('id',p.id).eq('author_id',user.id).select('id,body,edited_at').maybeSingle();
+  if(error||!updated){save.disabled=false;status(error?.message||'Message could not be edited.',true);return}
+  p.body=updated.body;p.edited_at=updated.edited_at;
+  editingPostId=null;editingDraft='';status('Message updated ✓');await renderMessages();
+ });
+ const cancel=btn('Cancel',async()=>{editingPostId=null;editingDraft='';await renderMessages()});
+ buttons.append(save,cancel);editor.append(field,buttons);bubble.append(editor);
+ queueMicrotask(()=>{field.focus();field.setSelectionRange(field.value.length,field.value.length)});
+}else bubble.append(messageText(p.body));
 const attachments=photos.filter(x=>x.post_id===p.id).sort((a,b)=>a.position-b.position);
 if(p.image_path&&!attachments.some(x=>x.image_path===p.image_path))attachments.unshift({image_path:p.image_path});
 if(attachments.length){const box=div('images'),docs=div('files');for(const im of attachments){
@@ -366,7 +390,12 @@ if(im.mime_type==='application/pdf'||im.image_path.toLowerCase().endsWith('.pdf'
  const a=document.createElement('a');a.href=signedUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent='📄 '+(im.original_name||'Open PDF form guide');docs.append(a);
 }else{const img=document.createElement('img');img.src=signedUrl;img.loading='lazy';img.alt='Betting slip photo';img.onclick=()=>{el('viewerImage').src=signedUrl;show('photoViewer')};box.append(img)}
 }if(box.childElementCount)bubble.append(box);if(docs.childElementCount)bubble.append(docs)}
-const action=div('actions');action.append(btn('↩ Reply',()=>{reply=p;el('replyPreview').textContent='Reply to '+(names[p.author_id]||'Member')+': '+p.body.slice(0,120)+'  ×';show('replyPreview');el('text').focus()}));
+const action=div('actions');
+if(p.author_id===user.id&&p.kind==='chat')action.append(btn('✏️ Edit',async()=>{
+ if(editingPostId&&editingPostId!==p.id){status('Save or cancel your current edit first.',true);return}
+ editingPostId=p.id;editingDraft=p.body;await renderMessages();
+}));
+action.append(btn('↩ Reply',()=>{reply=p;el('replyPreview').textContent='Reply to '+(names[p.author_id]||'Member')+': '+p.body.slice(0,120)+'  ×';show('replyPreview');el('text').focus()}));
 for(const e of ['👍','❤️','😂','🍻','🔥']){const mine=reacts.some(x=>x.post_id===p.id&&x.emoji===e&&x.user_id===user.id);const n=reacts.filter(x=>x.post_id===p.id&&x.emoji===e).length;if(n||mine)action.append(btn(e+' '+n,()=>toggleReaction(p.id,e,mine),mine?'chosen':''))}
 action.append(btn('☺ React',()=>{const choice=prompt('React with 👍 ❤️ 😂 🍻 or 🔥','🍻');if(['👍','❤️','😂','🍻','🔥'].includes(choice))toggleReaction(p.id,choice,reacts.some(x=>x.post_id===p.id&&x.emoji===choice&&x.user_id===user.id))}));
 if(p.author_id===user.id||member.role==='admin')action.append(btn('Delete',async()=>{if(!confirm('Delete this message?'))return;const {error}=await api.from('lounge_posts').delete().eq('id',p.id);if(error)status(error.message,true);else{data=data.filter(x=>x.id!==p.id);await renderMessages()}}));
