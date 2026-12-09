@@ -293,6 +293,7 @@ if(paths.length){
  const {error:imgError}=await api.from('lounge_images').insert(rows);
  if(imgError)throw imgError;
 }
+postedId=null;
 el('text').value='';el('file').value='';pastedPhotos=[];el('fileInfo').textContent='';reply=null;hide('replyPreview');status('Sent ✓');await loadLatest(true);scrollBottom();
 }catch(err){
  // Do not leave a visible photo-only message with missing attachments.
