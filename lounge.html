@@ -134,7 +134,13 @@ async function updatePushStatus(){
  if(Notification.permission==="denied"){help.textContent="Notifications are blocked. Allow them in your phone settings to receive Lounge alerts.";return}
  const saved=await navigator.serviceWorker.getRegistration("/lounge.html");
  const subscription=await saved?.pushManager.getSubscription();
- if(subscription&&matchingPushKey(subscription)&&Notification.permission==="granted"){help.textContent="🔔 Notifications enabled on this device";return}if(subscription&&!matchingPushKey(subscription)){help.textContent="A notification upgrade is ready. Tap Refresh notifications to keep alerts working.";button.textContent="🔔 Refresh notifications";show("enablePush");return}
+ if(subscription&&matchingPushKey(subscription)&&Notification.permission==="granted"){
+  const {data:registered,error:dbError}=await api.from("lounge_push_subscriptions").select("id").eq("user_id",user.id).eq("endpoint",subscription.endpoint).maybeSingle();
+  if(registered&&!dbError){help.textContent="✅ Phone registered for club notifications";return}
+  help.textContent="Your phone allows alerts but registration needs updating. Tap Reconnect.";
+  button.textContent="🔔 Reconnect notifications";show("enablePush");return;
+ }
+ if(subscription&&!matchingPushKey(subscription)){help.textContent="An alert settings update is needed. Tap Refresh notifications.";button.textContent="🔔 Refresh notifications";show("enablePush");return}
  help.textContent="Get an alert when another punter posts, even with the Lounge closed.";
  button.textContent="🔔 Enable notifications";show('enablePush');
 }
