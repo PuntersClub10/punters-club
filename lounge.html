@@ -120,6 +120,12 @@ const PUSH_PUBLIC_KEY="BOl2AVNEJU1mojcSAHvlPHUU54HLo_XLmLFHCrTpQEmSIoA7HxH7_miId
 const isIphone=/iPhone|iPad|iPod/.test(navigator.userAgent);
 const isStandalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
 function decodeBase64Url(base64){const str=atob((base64+"=".repeat((4-base64.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(str,ch=>ch.charCodeAt(0))}
+function matchingPushKey(subscription){
+ const key=subscription?.options?.applicationServerKey;
+ if(!key)return false;
+ const actual=new Uint8Array(key),expected=decodeBase64Url(PUSH_PUBLIC_KEY);
+ return actual.length===expected.length&&actual.every((value,i)=>value===expected[i]);
+}
 async function updatePushStatus(){
  if(!user||!member)return;
  const banner=el('pushBanner'),help=el('pushHelp'),button=el('enablePush');show('pushBanner');hide('enablePush');
@@ -128,9 +134,9 @@ async function updatePushStatus(){
  if(Notification.permission==="denied"){help.textContent="Notifications are blocked. Allow them in your phone settings to receive Lounge alerts.";return}
  const saved=await navigator.serviceWorker.getRegistration("/lounge.html");
  const subscription=await saved?.pushManager.getSubscription();
- if(subscription&&Notification.permission==="granted"){help.textContent="🔔 Notifications enabled on this device";return}
+ if(subscription&&matchingPushKey(subscription)&&Notification.permission==="granted"){help.textContent="🔔 Notifications enabled on this device";return}if(subscription&&!matchingPushKey(subscription)){help.textContent="A notification upgrade is ready. Tap Refresh notifications to keep alerts working.";button.textContent="🔔 Refresh notifications";show("enablePush");return}
  help.textContent="Get an alert when another punter posts, even with the Lounge closed.";
- show('enablePush');
+ button.textContent="🔔 Enable notifications";show('enablePush');
 }
 el('enablePush').onclick=async()=>{
  const button=el('enablePush');button.disabled=true;
@@ -142,7 +148,8 @@ el('enablePush').onclick=async()=>{
   if(permission!=="granted"){status("Notifications not allowed on this device.",true);return}
   const registration=await navigator.serviceWorker.register("/lounge-sw.js",{scope:"/"});
   const existing=await registration.pushManager.getSubscription();
-  const subscription=existing||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeBase64Url(PUSH_PUBLIC_KEY)});
+  if(existing&&!matchingPushKey(existing))await existing.unsubscribe();
+  const subscription=existing&&matchingPushKey(existing)?existing:await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeBase64Url(PUSH_PUBLIC_KEY)});
   const push=subscription.toJSON();
   const {error}=await api.from("lounge_push_subscriptions").upsert({user_id:user.id,endpoint:subscription.endpoint,p256dh:push.keys.p256dh,auth_secret:push.keys.auth},{onConflict:"endpoint"});
   if(error)throw error;
