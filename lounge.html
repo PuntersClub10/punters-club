@@ -120,7 +120,7 @@ header .smallbutton{padding:7px 9px;font-size:12px}
 <h2>Welcome to The Club Lounge</h2><p class="muted">Existing members: sign in with the password you chose. New members: open your personal invitation email first, then choose a password before joining the chat.</p>
 <form id="loginForm"><label>Email<input id="email" type="email" autocomplete="email" required></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button type="submit" class="primary">Sign in</button></form>
 <p class="muted" id="signInHelp">No password yet? Open your invitation link on this phone. If that link no longer works, use the recovery option below once.</p><button id="forgot" type="button">Email me a password reset link</button><p class="muted" id="resetHelp">Check your inbox and spam folder. Repeated requests may be temporarily blocked by the email provider.</p></div>
-<div class="panel hidden" id="passwordSetup"><h2>Set your Club Lounge password</h2><p class="muted">Choose your own private password. At least 12 characters.</p><form id="passwordForm"><label for="newPassword">New password<input id="newPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="At least 12 characters"></label><label for="confirmPassword">Confirm password<input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="Enter the same password again"></label><label class="togglePass"><input id="showNewPasswords" type="checkbox"> Show passwords</label><p><button class="primary" type="submit">Save password and enter Lounge</button> <button type="button" id="cancelPassword">Back to the Lounge</button></p></form></div>
+<div class="panel hidden" id="passwordSetup"><h2>Set your Club Lounge password</h2><p class="muted">Choose your own private password. At least 12 characters. After saving, add the Punters Club to your phone Home Screen and enable notifications.</p><form id="passwordForm"><label for="newPassword">New password<input id="newPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="At least 12 characters"></label><label for="confirmPassword">Confirm password<input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="Enter the same password again"></label><label class="togglePass"><input id="showNewPasswords" type="checkbox"> Show passwords</label><p><button class="primary" type="submit">Save password and enter Lounge</button> <button type="button" id="cancelPassword">Back to the Lounge</button></p></form></div>
 <div class="panel hidden" id="pending"><h2>Membership pending</h2><p>You're signed in, but your account hasn't been approved by Fab.</p></div>
 <div class="panel hidden" id="setup"><h2>Lounge setup</h2>Login is still being configured.</div>
 </section>
@@ -156,8 +156,8 @@ function matchingPushKey(subscription){
 async function updatePushStatus(){
  if(!user||!member)return;
  const banner=el('pushBanner'),help=el('pushHelp'),button=el('enablePush');show('pushBanner');hide('enablePush');
+ if(isIphone&&!isStandalone){help.textContent="iPhone: open this Lounge in Safari → Share → Add to Home Screen. Open the new icon, sign in if needed, then enable notifications.";return}
  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){help.textContent="This browser cannot receive background notifications. You can still use the live chat.";return}
- if(isIphone&&!isStandalone){help.textContent="iPhone alerts: open in Safari → Share → Add to Home Screen. Open the new Lounge icon, then enable notifications.";return}
  if(Notification.permission==="denied"){help.textContent="Notifications are blocked. Allow them in your phone settings to receive Lounge alerts.";return}
  const saved=await navigator.serviceWorker.getRegistration("/lounge.html");
  const subscription=await saved?.pushManager.getSubscription();
@@ -444,7 +444,7 @@ function showEmojiChoices(category=0){
   closeEmojiPicker();await toggleReaction(target,item.emoji,mine);
  });b.title=item.keyword;b.setAttribute('aria-label',item.keyword);grid.append(b)}
 }
-function openEmojiPicker(postId,reactions){emojiTarget=postId;emojiReactions=reactions;el('emojiSearch').value='';showEmojiChoices(0);show('emojiPicker');el('emojiSearch').focus()}
+function openEmojiPicker(postId,reactions){emojiTarget=postId;emojiReactions=reactions;el('emojiSearch').value='';showEmojiChoices(0);show('emojiPicker');el('emojiSearch').blur()}
 el('closeEmojiPicker').onclick=closeEmojiPicker;
 el('emojiPicker').onclick=e=>{if(e.target===el('emojiPicker'))closeEmojiPicker()};
 el('emojiSearch').oninput=()=>showEmojiChoices(0);
