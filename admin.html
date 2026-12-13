@@ -24,9 +24,9 @@ label{font-size:13px;display:block;color:var(--muted);font-weight:650;margin-bot
 <section id="dashboard" class="hidden">
 <div class="row"><div class="stack"><span id="identity" class="pill ok">Fab · Administrator</span><span class="pill">Only approved admins can access official records</span></div><button id="logout">Sign out</button></div>
 <div class="card" id="pilotInvites">
-<h2>🍻 Club Lounge pilot invitations</h2>
-<p class="sub">Invite Sav and Webby to join you in The Club Lounge. Each gets a personal email link to choose a password and enable phone notifications. These are ordinary member accounts, with no access to your private finance records.</p>
-<div class="stack"><button id="inviteSav" type="button">✉ Invite Sav</button><button id="inviteWebby" type="button">✉ Invite Webby</button></div>
+<h2>🍻 Club Lounge member invitations</h2>
+<p class="sub">Invite the remaining members to The Club Lounge. Each gets a personal email link to choose a password and enable phone notifications. These are ordinary member accounts, with no access to your private finance records.</p>
+<div class="grid"><label>Member<select id="inviteName"><option>Mikey</option><option>Podley</option><option>Stewy</option><option>Slam</option><option>Sickers</option><option>Dean</option><option>Danny</option></select></label><label>Email address<input id="inviteEmail" type="email" autocomplete="off" required></label></div><button id="inviteMember" type="button">✉ Send personal invitation</button>
 <p id="inviteStatus" class="sub" role="status" aria-live="polite">Invitations are only sent when you tap the corresponding button.</p>
 </div>
 <div class="note"><strong>Official figures only.</strong> The Club Lounge is for chatting and personal bets too. Nothing posted there automatically becomes a club return. Only entries you confirm here are official. <strong>Confirmed weeks are retrieved automatically by the public dashboard.</strong></div>
@@ -74,7 +74,7 @@ el('identity').textContent=profile.nickname+' · Administrator';show('dashboard'
 api.auth.onAuthStateChange(e=>{if(e==='SIGNED_IN'||e==='SIGNED_OUT')setTimeout(init,0)});
 el('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;const {error}=await api.auth.signInWithPassword({email:el('email').value,password:el('password').value});b.disabled=false;if(error)say(error.message,true)};
 el('logout').onclick=el('deniedSignout').onclick=async()=>{await api.auth.signOut();week=null;hide('weekEditor');say('Signed out')};
-async function invitePilotMember(nickname,id){
+async function invitePilotMember(nickname,id,email){
  const button=el(id);button.disabled=true;
  el('inviteStatus').textContent='Requesting '+nickname+'’s invitation…';
  try{
@@ -83,16 +83,15 @@ async function invitePilotMember(nickname,id){
   const response=await fetch(SUPABASE_URL+'/functions/v1/invite-pilot-punter',{
    method:'POST',
    headers:{'content-type':'application/json','authorization':'Bearer '+sessionData.session.access_token,'apikey':SUPABASE_ANON_KEY},
-   body:JSON.stringify({nickname})
+   body:JSON.stringify({nickname,email})
   });
   const data=await response.json().catch(()=>({error:'Invitation service returned an unreadable response'}));
   if(!response.ok||!data?.ok)throw new Error(data?.error||('Invitation service returned '+response.status));
   el('inviteStatus').textContent='✓ '+nickname+'’s invitation requested. Ask him to check his email and follow the link to set a password.';
-  button.textContent='✓ '+nickname+' invited';button.disabled=true;
+  button.textContent='✉ Send personal invitation';button.disabled=false;el('inviteEmail').value='';
  }catch(err){el('inviteStatus').textContent='Could not invite '+nickname+': '+(err.message||'Please retry.');button.disabled=false}
 }
-el('inviteSav').onclick=()=>invitePilotMember('Sav','inviteSav');
-el('inviteWebby').onclick=()=>invitePilotMember('Webby','inviteWebby');
+el('inviteMember').onclick=()=>{const email=el('inviteEmail');if(!email.reportValidity())return;const nickname=el('inviteName').value;if(confirm('Send personal invitation to '+nickname+' at '+email.value+'?'))invitePilotMember(nickname,'inviteMember',email.value.trim())};
 
 async function loadWeeks(){const {data,error}=await api.from('club_admin_weeks').select('id,week_ending,status,notes,confirmed_at').order('week_ending',{ascending:false}).limit(100);
 if(error){say('Could not load weeks: '+error.message,true);return}weeks=data||[];const select=el('existing');select.replaceChildren(new Option('Select a saved week…',''));for(const w of weeks)select.add(new Option(w.week_ending+' · '+w.status,w.id));if(week)select.value=week.id;}
