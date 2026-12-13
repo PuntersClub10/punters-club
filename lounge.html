@@ -120,9 +120,10 @@ header .smallbutton{padding:7px 9px;font-size:12px}
 <h2>Welcome to The Club Lounge</h2><p class="muted">Existing members: sign in with the password you chose. New members: open your personal invitation email first, then choose a password before joining the chat.</p>
 <form id="loginForm"><label>Email<input id="email" type="email" autocomplete="email" required></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button type="submit" class="primary">Sign in</button></form>
 <p class="muted" id="signInHelp">No password yet? Open your invitation link on this phone. If that link no longer works, use the recovery option below once.</p><button id="forgot" type="button">Email me a password reset link</button><p class="muted" id="resetHelp">Check your inbox and spam folder. Repeated requests may be temporarily blocked by the email provider.</p></div>
-<div class="panel hidden" id="passwordSetup"><h2>Set your Club Lounge password</h2><p class="muted">Choose your own private password. At least 12 characters. After saving, add the Punters Club to your phone Home Screen and enable notifications.</p><form id="passwordForm"><label for="newPassword">New password<input id="newPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="At least 12 characters"></label><label for="confirmPassword">Confirm password<input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="Enter the same password again"></label><label class="togglePass"><input id="showNewPasswords" type="checkbox"> Show passwords</label><p><button class="primary" type="submit">Save password and enter Lounge</button> <button type="button" id="cancelPassword">Back to the Lounge</button></p></form></div>
+<div class="panel hidden" id="passwordSetup"><h2>Set your Club Lounge password</h2><p class="muted">Choose your own private password. At least 12 characters. After saving, add the Punters Club to your phone Home Screen and enable notifications.</p><form id="passwordForm"><label for="newPassword">New password<input id="newPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="At least 12 characters"></label><label for="confirmPassword">Confirm password<input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="Enter the same password again"></label><label class="togglePass"><input id="showNewPasswords" type="checkbox"> Show passwords</label><p><button class="primary" type="submit">Save password and continue</button> <button type="button" id="cancelPassword">Back to the Lounge</button></p></form></div>
 <div class="panel hidden" id="pending"><h2>Membership pending</h2><p>You're signed in, but your account hasn't been approved by Fab.</p></div>
 <div class="panel hidden" id="setup"><h2>Lounge setup</h2>Login is still being configured.</div>
+<div class="panel hidden" id="welcomeSetup"><h2>🍻 Welcome to The Club Lounge, <span id="welcomeName"></span>!</h2><p class="muted">Established 2026 — where everybody knows your name.</p><h3>✅ 1. Password created</h3><h3>📱 2. Add to your Home Screen</h3><p id="welcomeInstall"></p><p>For the public results and Ledger, you can also add <a href="/" target="_blank" rel="noopener">the Punters Club website</a> to your Home Screen.</p><h3>🔔 3. Enable notifications</h3><div id="welcomePushSlot"></div><p id="welcomeFeedback" role="status"></p><button id="welcomeEnter" class="primary" type="button" disabled>🍺 Enter The Club Lounge</button> <button id="welcomeSkip" type="button">Continue without notifications</button></div>
 </section>
 <div id="chat" class="hidden">
 <div id="pushBanner" class="hidden" role="status"><span id="pushHelp">Never miss a message from the boys.</span><button id="enablePush" class="primary hidden" type="button">🔔 Enable notifications</button></div>
@@ -193,7 +194,7 @@ el('enablePush').onclick=async()=>{
   }
   status("🔔 Phone registered. Ask another member to post while you close the Lounge to test delivery.");
  }catch(err){status("Unable to enable notifications: "+(err?.message||"please try again"),true)}
- finally{button.disabled=false;await updatePushStatus()}
+ finally{button.disabled=false;await updatePushStatus();syncWelcome()}
 };
 let user=null,member=null,needsPassword=/(?:^|[&#?])type=(?:invite|recovery)(?:[&#]|$)/.test(location.hash+' '+location.search);
 let data=[],earliest=null,hasOlder=true,loading=false,channel=null,reply=null,reactions=[],images=[];
@@ -203,8 +204,24 @@ const nearBottom=()=>el('feed').scrollHeight-el('feed').scrollTop-el('feed').cli
 const scrollBottom=()=>{el('feed').scrollTop=el('feed').scrollHeight;hide('jump')};
 function debounceRefresh(){if(notifyRefresh)clearTimeout(notifyRefresh);notifyRefresh=setTimeout(()=>loadLatest(true,true),500)}
 api.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY')needsPassword=true;if(['SIGNED_IN','SIGNED_OUT','PASSWORD_RECOVERY'].includes(event))setTimeout(start,0)});
+async function showWelcome(){
+ el('authscreen').classList.remove('hidden');show('welcomeSetup');el('welcomeName').textContent=member.nickname;
+ el('welcomeInstall').textContent=isIphone?(isStandalone?'✓ You opened the Lounge from your Home Screen.':'Open this page in Safari, tap Share, then Add to Home Screen. Open the new Lounge icon and sign in if asked.'):'On Android, use the browser menu to install or add to Home Screen. On a computer you can continue here.';
+ el('welcomePushSlot').append(el('pushBanner'));el('welcomeEnter').disabled=true;
+ await updatePushStatus().catch(()=>{el('welcomeFeedback').textContent='Could not check notification registration. You can retry or explicitly skip.'});
+ syncWelcome();
+}
+function syncWelcome(){
+ if(el('welcomeSetup').classList.contains('hidden'))return;
+ const ready=el('pushHelp').textContent.startsWith('✅');
+ el('welcomeEnter').disabled=!ready;
+ el('welcomeFeedback').textContent=ready?'✓ Notifications registered. You are ready to enter.':'Complete notification setup or choose to continue without alerts.';
+}
+function finishWelcome(){localStorage.setItem('lounge-welcome-v1:'+user.id,'1');start()}
+el('welcomeEnter').onclick=()=>{if(!el('welcomeEnter').disabled)finishWelcome()};
+el('welcomeSkip').onclick=()=>{if(confirm('Continue without notifications? You may miss new messages and racing updates. You can enable alerts later in the Lounge.'))finishWelcome()};
 async function start(){
-for(const id of ['login','pending','passwordSetup','chat','setup'])hide(id);
+for(const id of ['login','pending','passwordSetup','chat','setup','welcomeSetup'])hide(id);
 const {data:result,error}=await api.auth.getUser();
 if(error||!result.user){user=null;show('login');el('authscreen').classList.remove('hidden');hide('signout');hide('changePassword');return}
 user=result.user;show('signout');
@@ -217,7 +234,9 @@ if(needsPassword||profile.password_setup_required){
  if(profile.password_setup_required)status('Welcome to The Club Lounge! Please choose your password before continuing.');
  return
 }
-if(member.role==='admin')show('adminLink');else hide('adminLink');show('changePassword');el('identity').textContent=member.nickname;el('authscreen').classList.add('hidden');show('chat');updatePushStatus().catch(()=>{});
+if(member.role==='admin')show('adminLink');else hide('adminLink');show('changePassword');el('identity').textContent=member.nickname;
+if(member.role!=='admin'&&(!localStorage.getItem('lounge-welcome-v1:'+user.id))){await showWelcome();return}
+el('chat').prepend(el('pushBanner'));el('authscreen').classList.add('hidden');show('chat');updatePushStatus().catch(()=>{});
 if(channel)await api.removeChannel(channel);
 channel=api.channel('club-lounge-live').on('postgres_changes',{event:'*',schema:'public',table:'lounge_posts'},debounceRefresh).on('postgres_changes',{event:'*',schema:'public',table:'lounge_reactions'},debounceRefresh).on('postgres_changes',{event:'*',schema:'public',table:'lounge_images'},debounceRefresh).subscribe();
 await loadLatest(false);if(!pollTimer)pollTimer=setInterval(()=>{if(!document.hidden&&user&&member)loadLatest(true)},30000);
