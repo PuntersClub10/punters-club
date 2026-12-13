@@ -29,7 +29,7 @@ label{font-size:13px;display:block;color:var(--muted);font-weight:650;margin-bot
 <div class="stack"><button id="inviteSav" type="button">✉ Invite Sav</button><button id="inviteWebby" type="button">✉ Invite Webby</button></div>
 <p id="inviteStatus" class="sub" role="status" aria-live="polite">Invitations are only sent when you tap the corresponding button.</p>
 </div>
-<div class="note"><strong>Official figures only.</strong> The Club Lounge is for chatting and personal bets too. Nothing posted there automatically becomes a club return. Only entries you confirm here are official. <strong>Publishing to the existing public graphs still requires reconciliation.</strong></div>
+<div class="note"><strong>Official figures only.</strong> The Club Lounge is for chatting and personal bets too. Nothing posted there automatically becomes a club return. Only entries you confirm here are official. <strong>Confirmed weeks are retrieved automatically by the public dashboard.</strong></div>
 <div class="card">
 <h2>Choose the betting week</h2><div class="grid"><div><label for="weekDate">Week ending (Saturday)</label><input id="weekDate" type="date"></div><div><label for="existing">Previously entered weeks</label><select id="existing"><option value="">Select a saved week…</option></select></div></div>
 <p class="stack"><button class="primary" id="openWeek">Open / create week</button><button id="reload">Refresh saved records</button></p>
@@ -48,7 +48,7 @@ label{font-size:13px;display:block;color:var(--muted);font-weight:650;margin-bot
 <div class="card"><h2>2. Deposits and bank interest</h2><p class="sub">Enter deposits only after they actually appear in the club bank account. Record winnings paid into the bank separately from the confirmed bet result; don't enter the same transfer twice.</p>
 <form id="bankForm"><div class="grid"><div><label>Transaction date</label><input id="bankDate" type="date" required></div><div><label>Entry type</label><select id="bankType"><option value="deposit">Bank deposit received</option><option value="interest">Bank interest</option><option value="adjustment">Other adjustment</option></select></div><div><label>Punter (for deposits)</label><select id="bankName"></select></div><div><label>Amount ($)</label><input id="bankAmount" type="number" min="0" step=".01" placeholder="0.00" required></div></div><label>Reference / description</label><input id="bankNote" placeholder="e.g. Sav's $50 mandatory deposit"><p><button class="primary" type="submit">Record bank transaction</button></p></form>
 <div class="tablewrap"><table><thead><tr><th>Date</th><th>Type</th><th>Punter</th><th>Amount</th><th>Reference</th><th></th></tr></thead><tbody id="bankRows"></tbody></table></div><div id="noBank" class="none">No bank transactions entered.</div></div>
-<div class="card"><h2>3. Review and lock</h2><label for="weekNotes">Administrator notes / exceptions</label><textarea id="weekNotes" placeholder="e.g. Stewy overseas. Sav's free rebet next week. Personal bets excluded."></textarea><p class="stack"><button id="saveNotes">Save notes</button><button class="primary" id="confirmWeek">Confirm and lock week</button></p><p class="sub">Confirming saves an official, auditable record and locks it against further editing. It does not automatically rewrite the existing public website; that integration is the next stage.</p>
+<div class="card"><h2>3. Review and lock</h2><label for="weekNotes">Administrator notes / exceptions</label><textarea id="weekNotes" placeholder="e.g. Stewy overseas. Sav's free rebet next week. Personal bets excluded."></textarea><p class="stack"><button id="saveNotes">Save notes</button><button class="primary" id="confirmWeek">Confirm and lock week</button></p><p class="sub">Confirming saves an official, auditable record and locks it against further editing. The public dashboard retrieves confirmed weeks when opened or refreshed.</p>
 <div class="tablewrap"><table><thead><tr><th>When</th><th>Action</th><th>Details</th></tr></thead><tbody id="auditRows"></tbody></table></div></div>
 </section>
 </section>
@@ -145,10 +145,10 @@ async function remove(table,id){if(!confirm('Remove this draft entry? The change
 el('saveNotes').onclick=async()=>{if(!week||week.status!=='draft')return;const {error}=await api.from('club_admin_weeks').update({notes:el('weekNotes').value,updated_at:new Date().toISOString()}).eq('id',week.id);if(error){say(error.message,true);return}await openWeek(week.id);say('Notes saved')};
 el('confirmWeek').onclick=async()=>{if(!week||week.status!=='draft')return;
 if(!bets.length){say('Enter at least one confirmed or missed bet before locking the week.',true);return}
-const summary='Week ending '+week.week_ending+'\n'+bets.length+' result entries\n'+money(bets.reduce((x,b)=>x+Number(b.return_amount||0),0))+' gross returns\n'+banks.length+' bank entries totalling '+money(banks.reduce((x,b)=>x+Number(b.amount),0))+'\n\nLock this week? It cannot be edited afterwards, and this does not yet update historical public graphs.';
+const summary='Week ending '+week.week_ending+'\n'+bets.length+' result entries\n'+money(bets.reduce((x,b)=>x+Number(b.return_amount||0),0))+' gross returns\n'+banks.length+' bank entries totalling '+money(banks.reduce((x,b)=>x+Number(b.amount),0))+'\n\nLock this week? It cannot be edited afterwards, and the public dashboard will retrieve the confirmed results.';
 if(!confirm(summary))return;
 const {error}=await api.from('club_admin_weeks').update({status:'confirmed',notes:el('weekNotes').value,confirmed_at:new Date().toISOString(),confirmed_by:user.id,updated_at:new Date().toISOString()}).eq('id',week.id).eq('status','draft');
-if(error){say(error.message,true);return}await loadWeeks();await openWeek(week.id);say('Official weekly results confirmed and locked. Public dashboard reconciliation is still pending.');
+if(error){say(error.message,true);return}await loadWeeks();await openWeek(week.id);say('Official weekly results confirmed and locked. Refresh the public dashboard to retrieve the confirmed results.');
 };
 await init();
 </script></body></html>
