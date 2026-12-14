@@ -40,7 +40,7 @@ header h1{font-size:clamp(20px,4vw,28px);margin:0}header small{color:var(--muted
 #composer{background:#102840;border-top:1px solid var(--line);padding:9px 12px max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
 #composeRow{display:flex;align-items:flex-end;gap:7px}
 #composeRow textarea{flex:1;min-height:43px;margin:0}
-#composeRow button{height:43px}#file{max-width:180px;font-size:12px}#fileInfo{font-size:12px;color:var(--muted)}
+#composeRow button{height:48px}#send{min-height:48px;min-width:78px;touch-action:manipulation}#file{max-width:180px;font-size:12px}#fileInfo{font-size:12px;color:var(--muted)}
 #aboveComposer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.attachcontrols{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.attachcontrols button{font-size:13px;padding:9px 11px}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #replyPreview{padding:7px;background:#ffffff10;border-left:3px solid var(--gold);font-size:12px}
 #older{align-self:center}#noticeBox{font-size:12px;color:#c8d8e7}
@@ -143,8 +143,8 @@ header{position:sticky;top:0;z-index:5;padding-top:max(12px,env(safe-area-inset-
 <div id="composer">
 <div id="replyPreview" class="hidden"></div>
 <div id="aboveComposer"><div class="attachcontrols"><button type="button" id="pastePhoto">📋 Paste photo</button><button type="button" id="choosePhoto">📷 Photos / PDFs</button><input id="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" multiple aria-label="Choose photos or PDF files" class="visually-hidden"></div><span id="noticeBox">Live chat · Pilot</span></div>
-<div id="fileInfo" aria-live="polite"></div>
 <form id="messageForm"><div id="composeRow"><textarea id="text" rows="1" maxlength="2000" placeholder="Message the boys…" aria-label="Message to the boys"></textarea><button class="primary" id="send" type="submit">Send ➤</button></div></form>
+<div id="fileInfo" aria-live="polite"></div>
 </div></div>
 <div id="emojiPicker" class="emoji-picker hidden" role="dialog" aria-modal="true" aria-label="Choose message reaction"><div class="emoji-panel"><div class="emoji-top"><h3>React with an emoji 😁</h3><button type="button" id="closeEmojiPicker" aria-label="Close emoji picker">✕ Close</button></div><input id="emojiSearch" class="emoji-search" type="search" placeholder="Search emojis: laugh, horse, beer…" aria-label="Search reaction emojis"><div id="emojiCategories" class="emoji-categories" aria-label="Emoji categories"></div><div id="emojiGrid" class="emoji-grid" aria-label="Choose a reaction"></div></div></div>
 <div id="photoViewer" class="hidden"><button id="closeViewer">✕ Close</button><img id="viewerImage" alt="Betting slip"></div>
