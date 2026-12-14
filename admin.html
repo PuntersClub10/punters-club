@@ -26,7 +26,7 @@ label{font-size:13px;display:block;color:var(--muted);font-weight:650;margin-bot
 <div class="card" id="pilotInvites">
 <h2>🍻 Club Lounge member invitations</h2>
 <p class="sub">Invite the remaining members to The Club Lounge. Each gets a personal email link to choose a password and enable phone notifications. These are ordinary member accounts, with no access to your private finance records.</p>
-<div class="grid"><label>Member<select id="inviteName"><option>Mikey</option><option>Podley</option><option>Stewy</option><option>Slam</option><option>Sickers</option><option>Dean</option><option>Danny</option></select></label><label>Email address<input id="inviteEmail" type="email" autocomplete="off" required></label></div><button id="inviteMember" type="button">✉ Send personal invitation</button>
+<div class="grid"><label>Member<select id="inviteName"><option>Mikey</option><option>Podley</option><option>Stewie</option><option>Slam</option><option>Sickers</option><option>Dean</option><option>Danny</option></select></label><label>Email address<input id="inviteEmail" type="email" autocomplete="off" required></label></div><button id="inviteMember" type="button">✉ Send personal invitation</button>
 <p id="inviteStatus" class="sub" role="status" aria-live="polite">Invitations are only sent when you tap the corresponding button.</p>
 </div>
 <div class="note"><strong>Official figures only.</strong> The Club Lounge is for chatting and personal bets too. Nothing posted there automatically becomes a club return. Only entries you confirm here are official. <strong>Confirmed weeks are retrieved automatically by the public dashboard.</strong></div>
@@ -48,7 +48,7 @@ label{font-size:13px;display:block;color:var(--muted);font-weight:650;margin-bot
 <div class="card"><h2>2. Deposits and bank interest</h2><p class="sub">Enter deposits only after they actually appear in the club bank account. Record winnings paid into the bank separately from the confirmed bet result; don't enter the same transfer twice.</p>
 <form id="bankForm"><div class="grid"><div><label>Transaction date</label><input id="bankDate" type="date" required></div><div><label>Entry type</label><select id="bankType"><option value="deposit">Bank deposit received</option><option value="interest">Bank interest</option><option value="adjustment">Other adjustment</option></select></div><div><label>Punter (for deposits)</label><select id="bankName"></select></div><div><label>Amount ($)</label><input id="bankAmount" type="number" min="0" step=".01" placeholder="0.00" required></div></div><label>Reference / description</label><input id="bankNote" placeholder="e.g. Sav's $50 mandatory deposit"><p><button class="primary" type="submit">Record bank transaction</button></p></form>
 <div class="tablewrap"><table><thead><tr><th>Date</th><th>Type</th><th>Punter</th><th>Amount</th><th>Reference</th><th></th></tr></thead><tbody id="bankRows"></tbody></table></div><div id="noBank" class="none">No bank transactions entered.</div></div>
-<div class="card"><h2>3. Review and lock</h2><label for="weekNotes">Administrator notes / exceptions</label><textarea id="weekNotes" placeholder="e.g. Stewy overseas. Sav's free rebet next week. Personal bets excluded."></textarea><p class="stack"><button id="saveNotes">Save notes</button><button class="primary" id="confirmWeek">Confirm and lock week</button></p><p class="sub">Confirming saves an official, auditable record and locks it against further editing. The public dashboard retrieves confirmed weeks when opened or refreshed.</p>
+<div class="card"><h2>3. Review and lock</h2><label for="weekNotes">Administrator notes / exceptions</label><textarea id="weekNotes" placeholder="e.g. Stewie overseas. Sav's free rebet next week. Personal bets excluded."></textarea><p class="stack"><button id="saveNotes">Save notes</button><button class="primary" id="confirmWeek">Confirm and lock week</button></p><p class="sub">Confirming saves an official, auditable record and locks it against further editing. The public dashboard retrieves confirmed weeks when opened or refreshed.</p>
 <div class="tablewrap"><table><thead><tr><th>When</th><th>Action</th><th>Details</th></tr></thead><tbody id="auditRows"></tbody></table></div></div>
 </section>
 </section>
@@ -56,7 +56,7 @@ label{font-size:13px;display:block;color:var(--muted);font-weight:650;margin-bot
 <script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 import {SUPABASE_URL,SUPABASE_ANON_KEY} from './lounge-config.js';
-const api=createClient(SUPABASE_URL,SUPABASE_ANON_KEY),names=['Mikey','Sav','Fab','Podley','Stewy','Slam','Sickers','Webby','Dean','Danny'];
+const api=createClient(SUPABASE_URL,SUPABASE_ANON_KEY),names=['Mikey','Sav','Fab','Podley','Stewie','Slam','Sickers','Webby','Dean','Danny'];
 const el=id=>document.getElementById(id);const show=id=>el(id).classList.remove('hidden'),hide=id=>el(id).classList.add('hidden');
 const say=(msg,bad=false)=>{el('notice').textContent=msg;el('notice').className=bad?'dangertext':'oktext'};
 const money=v=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(Number(v)||0);
