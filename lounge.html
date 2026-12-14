@@ -111,6 +111,11 @@ header .smallbutton{padding:7px 9px;font-size:12px}
  #send{min-width:65px}
  #text{font-size:16px}
 }
+
+/* Keep the lounge title visible on iPhone, including when the Home Screen app
+   draws behind the status bar. */
+header{position:sticky;top:0;z-index:5;padding-top:max(12px,env(safe-area-inset-top));box-shadow:0 2px 8px #0003}
+@media(max-width:580px){header{padding-top:max(7px,env(safe-area-inset-top))}}
 </style></head>
 <body>
 <header><div class="brand"><h1>🏇 The Club Lounge</h1><small>Established 2026 · Where everybody knows your name</small></div><nav class="links" aria-label="Lounge navigation"><a class="navlink" href="/">← Return to the Punters Club</a><a id="adminLink" class="navlink hidden" href="/admin.html">🔒 Admin Centre</a><span id="identity" class="muted"></span><button id="changePassword" class="smallbutton hidden" type="button">🔑 Password</button><button id="signout" class="smallbutton hidden">Sign out</button></nav></header>
