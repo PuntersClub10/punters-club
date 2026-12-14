@@ -116,6 +116,12 @@ header .smallbutton{padding:7px 9px;font-size:12px}
    draws behind the status bar. */
 header{position:sticky;top:0;z-index:5;padding-top:max(12px,env(safe-area-inset-top));box-shadow:0 2px 8px #0003}
 @media(max-width:580px){header{padding-top:max(7px,env(safe-area-inset-top))}}
+#fileInfo .attachmentHeading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.attachmentList{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.attachmentItem{position:relative;flex:0 0 112px;min-width:0;border:1px solid #8886;border-radius:8px;padding:5px}
+.attachmentItem img,.attachmentPdf{width:100%;height:60px;object-fit:contain}
+.attachmentName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.attachmentItem button{position:absolute;right:2px;top:2px;min-width:36px;min-height:36px;padding:4px;background:#222;color:white}
 </style></head>
 <body>
 <header><div class="brand"><h1>🏇 The Club Lounge</h1><small>Established 2026 · Where everybody knows your name</small></div><nav class="links" aria-label="Lounge navigation"><a class="navlink" href="/">← Return to the Punters Club</a><a id="adminLink" class="navlink hidden" href="/admin.html">🔒 Admin Centre</a><span id="identity" class="muted"></span><button id="changePassword" class="smallbutton hidden" type="button">🔑 Password</button><button id="signout" class="smallbutton hidden">Sign out</button></nav></header>
@@ -298,10 +304,25 @@ el('passwordForm').onsubmit=async e=>{
  finally{b.disabled=false}
 };
 el('signout').onclick=async()=>{hide('adminLink');hide('changePassword');if(channel){await api.removeChannel(channel);channel=null}await api.auth.signOut();status('Signed out');el('identity').textContent=''};
-function updatePhotoCount(){const n=pastedPhotos.length+el('file').files.length;el('fileInfo').textContent=n?n+' attachment(s) ready to send':''}
-el('file').onchange=updatePhotoCount;
+let previewUrls=[];
+function updatePhotoCount(){
+ const box=el('fileInfo');previewUrls.forEach(url=>URL.revokeObjectURL(url));previewUrls=[];box.replaceChildren();
+ if(!pastedPhotos.length)return;
+ const heading=div('attachmentHeading',pastedPhotos.length+' attachment(s) ready to send');
+ heading.append(btn('Clear all',()=>{if(busy)return;pastedPhotos=[];updatePhotoCount()}));box.append(heading);
+ const list=div('attachmentList');
+ pastedPhotos.forEach((file,index)=>{
+  const item=div('attachmentItem');
+  if(file.type.startsWith('image/')){const img=document.createElement('img');const url=URL.createObjectURL(file);previewUrls.push(url);img.src=url;img.alt='';item.append(img)}
+  else item.append(div('attachmentPdf','📄 PDF'));
+  const name=div('attachmentName',file.name);name.title=file.name;item.append(name);
+  const remove=btn('✕',()=>{if(busy)return;pastedPhotos.splice(index,1);updatePhotoCount()});remove.setAttribute('aria-label','Remove '+file.name);item.append(remove);list.append(item);
+ });box.append(list);
+}
+el('file').onchange=()=>{const files=Array.from(el('file').files);el('file').value='';if(busy)return;if(files.length+pastedPhotos.length>20){status('Maximum 20 attachments in one message.',true);return}pastedPhotos.push(...files);updatePhotoCount()};
 el('choosePhoto').onclick=()=>el('file').click();
 el('pastePhoto').onclick=async()=>{
+ if(busy)return;
  if(!navigator.clipboard?.read){status('Your iPhone browser cannot read copied photos here. Tap Photos / PDFs instead.',true);return}
  const button=el('pastePhoto');button.disabled=true;
  try{
@@ -317,6 +338,7 @@ el('pastePhoto').onclick=async()=>{
   if(!files.length){status('No photo was found in the clipboard. Copy a photo first, or choose Photos / PDFs.',true);return}
   if(files.length+pastedPhotos.length+el('file').files.length>20){status('Maximum 20 attachments in one message.',true);return}
   if(files.some(f=>f.size>5242880)){status('Pasted photo is over 5 MB. Please choose a smaller image.',true);return}
+  if(busy)return;
   pastedPhotos.push(...files);updatePhotoCount();status('Photo attached ✓ Add a message or tap Send.');
  }catch(e){status('iPhone did not allow photo paste. If a Paste permission prompt appears, choose Paste. Otherwise use Photos / PDFs.',true)}
  finally{button.disabled=false}
@@ -325,7 +347,7 @@ el('pastePhoto').onclick=async()=>{
 el('text').addEventListener('paste',event=>{
  const files=Array.from(event.clipboardData?.items||[]).filter(item=>item.kind==='file'&&item.type.startsWith('image/')).map(item=>item.getAsFile()).filter(Boolean);
  if(!files.length)return;
- event.preventDefault();
+ event.preventDefault();if(busy)return;
  if(files.length+pastedPhotos.length+el('file').files.length>20){status('A maximum of 20 photos can be attached to one message.',true);return}
  if(files.some(file=>!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5242880)){status('Pasted images must be JPG, PNG or WebP, up to 5 MB each.',true);return}
  pastedPhotos.push(...files);updatePhotoCount();status('Photo pasted — press Send to share it.');
@@ -487,7 +509,7 @@ if(error)status(error.message,true);else debounceRefresh();
 el('replyPreview').onclick=()=>{reply=null;hide('replyPreview')};
 el('messageForm').onsubmit=async e=>{
 e.preventDefault();if(busy)return;
-const body=el('text').value.trim(),files=[...el('file').files,...pastedPhotos];
+const body=el('text').value.trim(),files=[...pastedPhotos];
 if(!body&&!files.length){status('Type a message or attach a photo or PDF.',true);return}
 if(files.length>20){status('Maximum 20 attachments per message.',true);return}
 if(files.some(x=>!['image/jpeg','image/png','image/webp','application/pdf'].includes(x.type)||(x.type==='application/pdf'?x.size>26214400:x.size>5242880))){status('Photos: up to 5 MB each. PDFs: up to 25 MB each.',true);return}
@@ -508,7 +530,7 @@ if(paths.length){
  if(imgError)throw imgError;
 }
 postedId=null;
-el('text').value='';el('file').value='';pastedPhotos=[];el('fileInfo').textContent='';reply=null;hide('replyPreview');status('Sent ✓');await loadLatest(true);scrollBottom();
+el('text').value='';el('file').value='';pastedPhotos=[];updatePhotoCount();reply=null;hide('replyPreview');status('Sent ✓');await loadLatest(true);scrollBottom();
 api.auth.getSession().then(({data:sessionData})=>{
  const access=sessionData.session?.access_token;if(!access)return;
  return fetch(SUPABASE_URL+'/functions/v1/lounge-push',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+access,'apikey':SUPABASE_ANON_KEY},body:JSON.stringify({post_id:p.id})});
