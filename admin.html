@@ -26,7 +26,7 @@ label{font-size:13px;display:block;color:var(--muted);font-weight:650;margin-bot
 <div class="card" id="pilotInvites">
 <h2>🍻 Club Lounge member invitations</h2>
 <p class="sub">Invite the remaining members to The Club Lounge. Each gets a personal email link to choose a password and enable phone notifications. These are ordinary member accounts, with no access to your private finance records.</p>
-<div class="grid"><label>Member<select id="inviteName"><option>Phil</option><option>Mikey</option><option>Podley</option><option>Stewy</option><option>Slam</option><option>Sickers</option><option>Dean</option><option>Danny</option></select></label><label>Email address<input id="inviteEmail" type="email" autocomplete="off" required></label></div><button id="inviteMember" type="button">✉ Send personal invitation</button>
+<div class="grid"><label>Member<select id="inviteName"><option>Mikey</option><option>Podley</option><option>Stewy</option><option>Slam</option><option>Sickers</option><option>Dean</option><option>Danny</option></select></label><label>Email address<input id="inviteEmail" type="email" autocomplete="off" required></label></div><button id="inviteMember" type="button">✉ Send personal invitation</button>
 <p id="inviteStatus" class="sub" role="status" aria-live="polite">Invitations are only sent when you tap the corresponding button.</p>
 </div>
 <div class="note"><strong>Official figures only.</strong> The Club Lounge is for chatting and personal bets too. Nothing posted there automatically becomes a club return. Only entries you confirm here are official. <strong>Confirmed weeks are retrieved automatically by the public dashboard.</strong></div>
@@ -91,7 +91,7 @@ async function invitePilotMember(nickname,id,email){
   button.textContent='✉ Send personal invitation';button.disabled=false;el('inviteEmail').value='';
  }catch(err){el('inviteStatus').textContent='Could not invite '+nickname+': '+(err.message||'Please retry.');button.disabled=false}
 }
-el('inviteName').onchange=()=>{if(el('inviteName').value==='Phil')el('inviteEmail').value='philod69@gmail.com';else el('inviteEmail').value=''};el('inviteName').value='Phil';el('inviteEmail').value='philod69@gmail.com';el('inviteMember').onclick=()=>{const email=el('inviteEmail');if(!email.reportValidity())return;const nickname=el('inviteName').value;if(confirm('Send personal invitation to '+nickname+' at '+email.value+'?'))invitePilotMember(nickname,'inviteMember',email.value.trim())};
+el('inviteName').onchange=()=>{el('inviteEmail').value=''};el('inviteMember').onclick=()=>{const email=el('inviteEmail');if(!email.reportValidity())return;const nickname=el('inviteName').value;if(confirm('Send personal invitation to '+nickname+' at '+email.value+'?'))invitePilotMember(nickname,'inviteMember',email.value.trim())};
 
 async function loadWeeks(){const {data,error}=await api.from('club_admin_weeks').select('id,week_ending,status,notes,confirmed_at').order('week_ending',{ascending:false}).limit(100);
 if(error){say('Could not load weeks: '+error.message,true);return}weeks=data||[];const select=el('existing');select.replaceChildren(new Option('Select a saved week…',''));for(const w of weeks)select.add(new Option(w.week_ending+' · '+w.status,w.id));if(week)select.value=week.id;}
