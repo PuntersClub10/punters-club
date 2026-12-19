@@ -318,6 +318,7 @@ function updatePhotoCount(){
   const name=div('attachmentName',file.name);name.title=file.name;item.append(name);
   const remove=btn('✕',()=>{if(busy)return;pastedPhotos.splice(index,1);updatePhotoCount()});remove.setAttribute('aria-label','Remove '+file.name);item.append(remove);list.append(item);
  });box.append(list);
+  if(pastedPhotos.some(f=>f.type.startsWith('image/')))box.append(div('muted','Arthur reads likely betting-slip text on your device after sending. Images stay private.'));
 }
 el('file').onchange=()=>{const files=Array.from(el('file').files);el('file').value='';if(busy)return;if(files.length+pastedPhotos.length>20){status('Maximum 20 attachments in one message.',true);return}pastedPhotos.push(...files);updatePhotoCount()};
 el('choosePhoto').onclick=()=>el('file').click();
@@ -376,6 +377,50 @@ function messageText(body){
 }
 const date=t=>new Date(t).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'});
 const time=t=>new Date(t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'});
+// OCR runs after a successful send, independently of chat/notification delivery.
+let slipReadQueue=Promise.resolve();
+function queueSlipReading(postId,items,manual=false){
+ const owner=user?.id;
+ const valid=items.filter(i=>i.image_path&&['image/jpeg','image/png','image/webp'].includes(i.mime_type));
+ if(!owner||!valid.length)return Promise.resolve({saved:0,existing:0,unreadable:0,failed:0});
+ const run=async()=>{
+  let reader=null,saved=0,existing=0,unreadable=0,failed=0;
+  try{
+   for(const item of valid){
+    if(user?.id!==owner){failed++;continue}
+    try{
+     const {data:prior,error:priorError}=await api.from('lounge_image_ocr').select('post_id').eq('post_id',postId).eq('image_path',item.image_path).maybeSingle();
+     if(priorError)throw priorError;
+     if(prior){existing++;continue}
+     let file=item.file;
+     if(!file){
+      const {data:blob,error}=await api.storage.from('lounge-slips').download(item.image_path);
+      if(error||!blob)throw error||Error('No image returned');
+      file=blob;
+     }
+     if(!reader){
+      const {createSlipReader}=await import('./lounge-ocr.js?v=1');
+      reader=await createSlipReader();
+     }
+     const reading=await reader.read(file);
+     if(!reading){unreadable++;continue}
+     if(user?.id!==owner){failed++;continue}
+     const {error}=await api.from('lounge_image_ocr').insert({post_id:postId,image_path:item.image_path,...reading});
+     if(error){if(error.code==='23505'){existing++;continue}throw error}
+     saved++;
+    }catch{
+     failed++;
+     // Drop a timed-out worker; a later explicit retry can start a fresh reader.
+     if(reader){await reader.close().catch(()=>{});reader=null}
+    }
+   }
+  }finally{if(reader)await reader.close().catch(()=>{})}
+  return {saved,existing,unreadable,failed};
+ };
+ const result=slipReadQueue.then(run,run);
+ slipReadQueue=result.catch(()=>{});
+ return result;
+}
 async function fetchExtras(rows){
 const ids=rows.map(x=>x.id);
 if(!ids.length)return {photos:[],reacts:[],members:[],quotes:[]};
@@ -460,6 +505,20 @@ if(im.mime_type==='application/pdf'||im.image_path.toLowerCase().endsWith('.pdf'
 }else{const img=document.createElement('img');img.src=signedUrl;img.loading='lazy';img.alt='Betting slip photo';img.onclick=()=>{el('viewerImage').src=signedUrl;show('photoViewer')};box.append(img)}
 }if(box.childElementCount)bubble.append(box);if(docs.childElementCount)bubble.append(docs)}
 const action=div('actions');
+const readable=photos.filter(a=>a.post_id===p.id&&['image/jpeg','image/png','image/webp'].includes(a.mime_type));
+if(readable.length&&(p.author_id===user.id||member.role==='admin')){
+ const readButton=btn('🔎 Read for Arthur',async()=>{
+  readButton.disabled=true;readButton.textContent='Reading…';
+  try{
+   const result=await queueSlipReading(p.id,readable,true);
+   const n=result.saved+result.existing;
+   status(n+' slip(s) available to Arthur'+(result.unreadable?'; '+result.unreadable+' not recognised as a readable bet':'')+(result.failed?'; '+result.failed+' could not be read — retry if needed':'')+'.',!!result.failed);
+  }catch{status('Slip reading unavailable. Your original photo is unchanged.',true)}
+  finally{readButton.disabled=false;readButton.textContent='🔎 Read for Arthur'}
+ });
+ readButton.title='Read betting text privately, without changing your photo or club finances.';
+ action.append(readButton);
+}
 if(p.author_id===user.id&&p.kind==='chat')action.append(btn('✏️ Edit',async()=>{
  if(editingPostId&&editingPostId!==p.id){status('Save or cancel your current edit first.',true);return}
  editingPostId=p.id;editingDraft=p.body;await renderMessages();
@@ -530,6 +589,8 @@ if(paths.length){
  if(imgError)throw imgError;
 }
 postedId=null;
+// Do not await OCR here: posting, scrolling, and notifications remain independent.
+if(paths.length)queueSlipReading(p.id,paths.map((item,i)=>({image_path:item.path,mime_type:item.mime_type,file:files[i]}))).catch(()=>{});
 el('text').value='';el('file').value='';pastedPhotos=[];updatePhotoCount();reply=null;hide('replyPreview');status('Sent ✓');await loadLatest(true);scrollBottom();
 api.auth.getSession().then(({data:sessionData})=>{
  const access=sessionData.session?.access_token;if(!access)return;
