@@ -28,6 +28,7 @@ header h1{font-size:clamp(20px,4vw,28px);margin:0}header small{color:var(--muted
 .images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
 .images img{width:100%;height:150px;object-fit:cover;border-radius:9px;cursor:pointer}
 .images img:only-child{height:auto;max-height:360px;object-fit:contain}
+.attachment-open{min-height:44px;text-align:left;overflow-wrap:anywhere;font-size:13px}.images .attachment-open:only-child{grid-column:1/-1}
 .actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:4px}
 .actions button{font-size:12px;padding:5px 8px;background:#ffffff15;border:1px solid #ffffff23}
 .actions button.chosen{background:#ffcc6566}
@@ -147,7 +148,7 @@ header{position:sticky;top:0;z-index:5;padding-top:max(12px,env(safe-area-inset-
 <div id="fileInfo" aria-live="polite"></div>
 </div></div>
 <div id="emojiPicker" class="emoji-picker hidden" role="dialog" aria-modal="true" aria-label="Choose message reaction"><div class="emoji-panel"><div class="emoji-top"><h3>React with an emoji 😁</h3><button type="button" id="closeEmojiPicker" aria-label="Close emoji picker">✕ Close</button></div><input id="emojiSearch" class="emoji-search" type="search" placeholder="Search emojis: laugh, horse, beer…" aria-label="Search reaction emojis"><div id="emojiCategories" class="emoji-categories" aria-label="Emoji categories"></div><div id="emojiGrid" class="emoji-grid" aria-label="Choose a reaction"></div></div></div>
-<div id="photoViewer" class="hidden"><button id="closeViewer">✕ Close</button><img id="viewerImage" alt="Betting slip"></div>
+<div id="photoViewer" class="hidden"><button id="closeViewer">✕ Close</button><img id="viewerImage" alt="Betting slip" class="hidden"><div id="viewerStatus" role="status" aria-live="polite"></div><a id="viewerPdf" class="hidden" target="_blank" rel="noopener noreferrer">Open PDF in new tab ↗</a></div>
 <script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 import {SUPABASE_URL,SUPABASE_ANON_KEY} from './lounge-config.js';
@@ -220,7 +221,7 @@ let notifyRefresh=null,lastDay='',busy=false,pollTimer=null,pastedPhotos=[];
 const nearBottom=()=>el('feed').scrollHeight-el('feed').scrollTop-el('feed').clientHeight<180;
 const scrollBottom=()=>{el('feed').scrollTop=el('feed').scrollHeight;hide('jump')};
 function debounceRefresh(){if(notifyRefresh)clearTimeout(notifyRefresh);notifyRefresh=setTimeout(()=>loadLatest(true,true),500)}
-api.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY')needsPassword=true;if(['SIGNED_IN','SIGNED_OUT','PASSWORD_RECOVERY'].includes(event))setTimeout(start,0)});
+api.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){user=null;member=null;clearAttachmentCache()}if(event==='PASSWORD_RECOVERY')needsPassword=true;if(['SIGNED_IN','SIGNED_OUT','PASSWORD_RECOVERY'].includes(event))setTimeout(start,0)});
 async function showWelcome(){
  el('authscreen').classList.remove('hidden');show('welcomeSetup');el('welcomeName').textContent=member.nickname;
  el('welcomeInstall').textContent=isIphone?(isStandalone?'✓ You opened the Lounge from your Home Screen.':'Open this page in Safari, tap Share, then Add to Home Screen. Open the new Lounge icon and sign in if asked.'):'On Android, use the browser menu to install or add to Home Screen. On a computer you can continue here.';
@@ -240,10 +241,11 @@ el('welcomeSkip').onclick=()=>{if(confirm('Continue without notifications? You m
 async function start(){
 for(const id of ['login','pending','passwordSetup','chat','setup','welcomeSetup'])hide(id);
 const {data:result,error}=await api.auth.getUser();
-if(error||!result.user){user=null;show('login');el('authscreen').classList.remove('hidden');hide('signout');hide('changePassword');return}
+if(error||!result.user){user=null;member=null;clearAttachmentCache();show('login');el('authscreen').classList.remove('hidden');hide('signout');hide('changePassword');return}
+if(user?.id!==result.user.id){member=null;clearAttachmentCache()}
 user=result.user;show('signout');
 const {data:profile,error:err}=await api.from('lounge_members').select('nickname,role,approved,password_setup_required').eq('user_id',user.id).maybeSingle();
-if(err||!profile?.approved){show('pending');el('authscreen').classList.remove('hidden');return}
+if(err||!profile?.approved){member=null;clearAttachmentCache();show('pending');el('authscreen').classList.remove('hidden');return}
 member=profile;
 if(needsPassword||profile.password_setup_required){
  hide('changePassword');show('passwordSetup');el('authscreen').classList.remove('hidden');
@@ -303,7 +305,7 @@ el('passwordForm').onsubmit=async e=>{
  }catch(error){status(error.message||'Password setup failed.',true)}
  finally{b.disabled=false}
 };
-el('signout').onclick=async()=>{hide('adminLink');hide('changePassword');if(channel){await api.removeChannel(channel);channel=null}await api.auth.signOut();status('Signed out');el('identity').textContent=''};
+el('signout').onclick=async()=>{member=null;clearAttachmentCache();hide('adminLink');hide('changePassword');if(channel){await api.removeChannel(channel);channel=null}await api.auth.signOut();status('Signed out');el('identity').textContent=''};
 let previewUrls=[];
 function updatePhotoCount(){
  const box=el('fileInfo');previewUrls.forEach(url=>URL.revokeObjectURL(url));previewUrls=[];box.replaceChildren();
@@ -356,8 +358,69 @@ el('text').addEventListener('paste',event=>{
 el('jump').onclick=scrollBottom;
 el('feed').onscroll=()=>{if(nearBottom())hide('jump')};
 el('older').onclick=loadOlder;
-el('closeViewer').onclick=()=>hide('photoViewer');
-el('photoViewer').onclick=e=>{if(e.target===el('photoViewer'))hide('photoViewer')};
+// Full-size attachments are fetched only when explicitly requested. Keep a bounded,
+ // session-local image cache; do not persist images or signed URLs to local storage.
+const attachmentCache=new Map(),attachmentPending=new Map();
+const attachmentCacheLimit=24,attachmentByteLimit=25*1024*1024;
+let attachmentBytes=0,attachmentEpoch=0,viewerRequest=0,viewerObjectURL=null;
+function closeAttachmentViewer(){
+ viewerRequest++;
+ hide('photoViewer');hide('viewerImage');hide('viewerPdf');
+ el('viewerImage').onerror=null;el('viewerImage').removeAttribute('src');el('viewerPdf').removeAttribute('href');
+ el('viewerStatus').textContent='';
+ if(viewerObjectURL){URL.revokeObjectURL(viewerObjectURL);viewerObjectURL=null}
+}
+function clearAttachmentCache(){
+ attachmentEpoch++;attachmentCache.clear();attachmentPending.clear();attachmentBytes=0;
+ closeAttachmentViewer();
+}
+async function getAttachmentImage(path){
+ const owner=user?.id,epoch=attachmentEpoch;
+ if(!owner||!member?.approved)throw Error('Please sign in to view attachments');
+ if(attachmentCache.has(path)){
+  const blob=attachmentCache.get(path);attachmentCache.delete(path);attachmentCache.set(path,blob);return blob;
+ }
+ if(attachmentPending.has(path))return attachmentPending.get(path);
+ const request=(async()=>{
+  const {data:blob,error}=await api.storage.from('lounge-slips').download(path);
+  if(error||!blob)throw error||Error('No image returned');
+  if(user?.id!==owner||!member?.approved||attachmentEpoch!==epoch)throw Error('Session changed');
+  if(blob.size<=attachmentByteLimit){
+   attachmentCache.set(path,blob);attachmentBytes+=blob.size;
+   while(attachmentCache.size>attachmentCacheLimit||attachmentBytes>attachmentByteLimit){
+    const oldest=attachmentCache.keys().next().value;attachmentBytes-=attachmentCache.get(oldest).size;attachmentCache.delete(oldest);
+   }
+  }
+  return blob;
+ })();
+ attachmentPending.set(path,request);
+ try{return await request}finally{if(attachmentPending.get(path)===request)attachmentPending.delete(path)}
+}
+async function openAttachment(im,pdf=false){
+ closeAttachmentViewer();
+ const request=viewerRequest,epoch=attachmentEpoch,owner=user?.id;
+ const current=()=>viewerRequest===request&&attachmentEpoch===epoch&&user?.id===owner&&member?.approved;
+ if(!owner||!member?.approved){status('Please sign in to view attachments.',true);return}
+ show('photoViewer');el('viewerStatus').textContent=pdf?'Preparing private PDF…':'Loading photo…';
+ try{
+  if(pdf){
+   const {data,error}=await api.storage.from('lounge-slips').createSignedUrl(im.image_path,300);
+   if(error||!data?.signedUrl)throw error||Error('No PDF link returned');
+   if(!current())return;
+   el('viewerPdf').href=data.signedUrl;show('viewerPdf');
+  }else{
+   const blob=await getAttachmentImage(im.image_path);
+   if(!current())return;
+   viewerObjectURL=URL.createObjectURL(blob);
+   el('viewerImage').onerror=()=>{if(current()){hide('viewerImage');el('viewerStatus').textContent='This image could not be displayed.'}};
+   el('viewerImage').src=viewerObjectURL;show('viewerImage');
+  }
+  el('viewerStatus').textContent='';
+ }catch{if(current())el('viewerStatus').textContent='Could not open attachment. Close and tap again to retry.'}
+}
+el('closeViewer').onclick=closeAttachmentViewer;
+el('photoViewer').onclick=e=>{if(e.target===el('photoViewer'))closeAttachmentViewer()};
+el('viewerPdf').onclick=()=>setTimeout(closeAttachmentViewer,0);
 function btn(text,handler,cls=''){const b=document.createElement('button');b.textContent=text;b.className=cls;b.type='button';b.onclick=handler;return b}
 function div(cls,txt){const d=document.createElement('div');d.className=cls;if(txt!=null)d.textContent=txt;return d}
 function messageText(body){
@@ -380,23 +443,21 @@ const time=t=>new Date(t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-d
 // OCR runs after a successful send, independently of chat/notification delivery.
 let slipReadQueue=Promise.resolve();
 function queueSlipReading(postId,items,manual=false){
- const owner=user?.id;
+ const owner=user?.id,epoch=attachmentEpoch;
  const valid=items.filter(i=>i.image_path&&['image/jpeg','image/png','image/webp'].includes(i.mime_type));
- if(!owner||!valid.length)return Promise.resolve({saved:0,existing:0,unreadable:0,failed:0});
+ if(!owner||!member?.approved||!valid.length)return Promise.resolve({saved:0,existing:0,unreadable:0,failed:0});
  const run=async()=>{
   let reader=null,saved=0,existing=0,unreadable=0,failed=0;
   try{
    for(const item of valid){
-    if(user?.id!==owner){failed++;continue}
+    if(user?.id!==owner||attachmentEpoch!==epoch||!member?.approved){failed++;continue}
     try{
      const {data:prior,error:priorError}=await api.from('lounge_image_ocr').select('post_id').eq('post_id',postId).eq('image_path',item.image_path).maybeSingle();
      if(priorError)throw priorError;
      if(prior){existing++;continue}
      let file=item.file;
      if(!file){
-      const {data:blob,error}=await api.storage.from('lounge-slips').download(item.image_path);
-      if(error||!blob)throw error||Error('No image returned');
-      file=blob;
+      file=await getAttachmentImage(item.image_path);
      }
      if(!reader){
       const {createSlipReader}=await import('./lounge-ocr.js?v=1');
@@ -404,7 +465,7 @@ function queueSlipReading(postId,items,manual=false){
      }
      const reading=await reader.read(file);
      if(!reading){unreadable++;continue}
-     if(user?.id!==owner){failed++;continue}
+     if(user?.id!==owner||attachmentEpoch!==epoch||!member?.approved){failed++;continue}
      const {error}=await api.from('lounge_image_ocr').insert({post_id:postId,image_path:item.image_path,...reading});
      if(error){if(error.code==='23505'){existing++;continue}throw error}
      saved++;
@@ -458,17 +519,9 @@ await renderMessages();feed.scrollTop=feed.scrollHeight-oldH;loading=false
 async function renderMessages(startIndex=0){
 const feed=el('feed'),messages=el('messages'),fragment=document.createDocumentFragment();
 el('older').style.display=hasOlder?'':'none';
-const visible=data.slice(startIndex);
+const visible=data.slice(startIndex),owner=user?.id;
 const {photos,reacts,members,quotes}=await fetchExtras(visible);
-const paths=[...new Set([...photos.map(a=>a.image_path),...visible.map(a=>a.image_path).filter(Boolean)])];
-const signed=new Map();
-if(paths.length){
- const chunks=[];for(let i=0;i<paths.length;i+=100)chunks.push(paths.slice(i,i+100));
- for(const chunk of chunks){
-  const result=await api.storage.from('lounge-slips').createSignedUrls(chunk,1800);
-  if(!result.error)for(const item of result.data||[])if(item.signedUrl)signed.set(item.path,item.signedUrl);
- }
-}
+if(!owner||user?.id!==owner||!member?.approved)return;
 const names=Object.fromEntries(members.map(x=>[x.user_id,x.nickname]));const quotesMap=Object.fromEntries(quotes.map(x=>[x.id,x.body]));
 let day=startIndex>0?date(data[startIndex-1].created_at):'';
 for(const p of visible){
@@ -498,11 +551,12 @@ if(editingPostId===p.id){
 const attachments=photos.filter(x=>x.post_id===p.id).sort((a,b)=>a.position-b.position);
 if(p.image_path&&!attachments.some(x=>x.image_path===p.image_path))attachments.unshift({image_path:p.image_path});
 if(attachments.length){const box=div('images'),docs=div('files');for(const im of attachments){
-const signedUrl=signed.get(im.image_path);
-if(!signedUrl)continue;
-if(im.mime_type==='application/pdf'||im.image_path.toLowerCase().endsWith('.pdf')){
- const a=document.createElement('a');a.href=signedUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent='📄 '+(im.original_name||'Open PDF form guide');docs.append(a);
-}else{const img=document.createElement('img');img.src=signedUrl;img.loading='lazy';img.alt='Betting slip photo';img.onclick=()=>{el('viewerImage').src=signedUrl;show('photoViewer')};box.append(img)}
+if(!im.image_path)continue;
+const pdf=im.mime_type==='application/pdf'||im.image_path.toLowerCase().endsWith('.pdf');
+const label=pdf?'📄 '+(im.original_name||'Open PDF form guide'):'📷 View photo '+(attachments.length>1?attachments.indexOf(im)+1:'');
+const open=btn(label.trim(),()=>openAttachment(im,pdf),'attachment-open');
+if(im.original_name)open.title=im.original_name;
+(pdf?docs:box).append(open);
 }if(box.childElementCount)bubble.append(box);if(docs.childElementCount)bubble.append(docs)}
 const action=div('actions');
 const readable=photos.filter(a=>a.post_id===p.id&&['image/jpeg','image/png','image/webp'].includes(a.mime_type));
