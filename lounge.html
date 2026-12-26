@@ -29,6 +29,7 @@ header h1{font-size:clamp(20px,4vw,28px);margin:0}header small{color:var(--muted
 .images img{width:100%;height:150px;object-fit:cover;border-radius:9px;cursor:pointer}
 .images img:only-child{height:auto;max-height:360px;object-fit:contain}
 .attachment-open{min-height:44px;text-align:left;overflow-wrap:anywhere;font-size:13px}.images .attachment-open:only-child{grid-column:1/-1}
+.attachment-open[data-preview-path]{display:flex;flex-direction:column;gap:6px;align-items:stretch}.attachment-open[data-preview-path] img{width:100%;height:142px;object-fit:contain;background:#101820;border-radius:5px}.attachment-open[data-preview-path] span{display:block}
 .actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:4px}
 .actions button{font-size:12px;padding:5px 8px;background:#ffffff15;border:1px solid #ffffff23}
 .actions button.chosen{background:#ffcc6566}
@@ -152,6 +153,7 @@ header{position:sticky;top:0;z-index:5;padding-top:max(12px,env(safe-area-inset-
 <script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 import {SUPABASE_URL,SUPABASE_ANON_KEY} from './lounge-config.js';
+import {makePhotoPreview,previewPath,createPreviewSession} from './lounge-preview.js?v=1';
 const el=id=>document.getElementById(id), show=id=>el(id).classList.remove('hidden'), hide=id=>el(id).classList.add('hidden');
 let statusTimer=null;
 const status=(t,bad=false)=>{const box=el('status');box.textContent=t;box.className=bad?'error':'ok';if(statusTimer)clearTimeout(statusTimer);if(t)statusTimer=setTimeout(()=>{if(box.textContent===t)box.textContent=''},bad?11000:4000)};
@@ -363,6 +365,37 @@ el('older').onclick=loadOlder;
 const attachmentCache=new Map(),attachmentPending=new Map();
 const attachmentCacheLimit=24,attachmentByteLimit=25*1024*1024;
 let attachmentBytes=0,attachmentEpoch=0,viewerRequest=0,viewerObjectURL=null;
+const previewSession=createPreviewSession(async path=>{
+ if(!user?.id||!member?.approved)throw Error('Please sign in');
+ const {data,error}=await api.storage.from('lounge-slips').download(path);
+ if(error)throw error;
+ return data;
+});
+let previewObserver=null;
+function observePhotoPreviews(){
+ if(!('IntersectionObserver' in window))return; // keep tap-to-view fallback
+ if(!previewObserver)previewObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   if(!entry.isIntersecting)continue;
+   const button=entry.target;
+   previewObserver.unobserve(button);
+   const path=button.dataset.previewPath,owner=user?.id,epoch=attachmentEpoch;
+   if(!owner||!member?.approved||!button.isConnected)continue;
+   previewSession.get(path).then(url=>{
+    if(!url||!button.isConnected||user?.id!==owner||!member?.approved||attachmentEpoch!==epoch)return;
+    if(button.querySelector('img'))return;
+    const img=document.createElement('img');
+    img.alt='';img.src=url;
+    img.onerror=()=>img.remove();
+    button.prepend(img);
+   });
+  }
+ },{root:el('feed'),rootMargin:'0px',threshold:0.01});
+ previewObserver.disconnect();
+ for(const button of el('messages').querySelectorAll('[data-preview-path]')){
+  if(!button.querySelector('img'))previewObserver.observe(button);
+ }
+}
 function closeAttachmentViewer(){
  viewerRequest++;
  hide('photoViewer');hide('viewerImage');hide('viewerPdf');
@@ -372,6 +405,8 @@ function closeAttachmentViewer(){
 }
 function clearAttachmentCache(){
  attachmentEpoch++;attachmentCache.clear();attachmentPending.clear();attachmentBytes=0;
+ previewObserver?.disconnect();previewSession.clear();
+ for(const img of el('messages').querySelectorAll('[data-preview-path] img'))img.remove();
  closeAttachmentViewer();
 }
 async function getAttachmentImage(path){
@@ -556,6 +591,8 @@ const pdf=im.mime_type==='application/pdf'||im.image_path.toLowerCase().endsWith
 const label=pdf?'📄 '+(im.original_name||'Open PDF form guide'):'📷 View photo '+(attachments.length>1?attachments.indexOf(im)+1:'');
 const open=btn(label.trim(),()=>openAttachment(im,pdf),'attachment-open');
 if(im.original_name)open.title=im.original_name;
+const thumb=!pdf&&previewPath(im.image_path);
+if(thumb){open.dataset.previewPath=thumb;const label=document.createElement('span');label.textContent=open.textContent;open.replaceChildren(label);}
 (pdf?docs:box).append(open);
 }if(box.childElementCount)bubble.append(box);if(docs.childElementCount)bubble.append(docs)}
 const action=div('actions');
@@ -584,6 +621,7 @@ if(p.author_id===user.id||member.role==='admin')action.append(btn('Delete',async
 bubble.append(action);fragment.append(bubble);
 }
 if(startIndex>0)messages.append(fragment);else messages.replaceChildren(fragment);
+observePhotoPreviews();
 }
 const emojiSets=[
  {name:'Popular',icon:'⭐',items:'👍:like 👎:dislike ❤️:love 😂:laugh 🤣:rofl 😍:heart-eyes 😎:cool 🥳:celebrate 👏:clap 🙌:cheer 🔥:fire 🍻:beer 🏇:horse-racing 🐎:horse 💩:poop 🦆:duck 🤦:facepalm'},
@@ -627,11 +665,21 @@ if(!body&&!files.length){status('Type a message or attach a photo or PDF.',true)
 if(files.length>20){status('Maximum 20 attachments per message.',true);return}
 if(files.some(x=>!['image/jpeg','image/png','image/webp','application/pdf'].includes(x.type)||(x.type==='application/pdf'?x.size>26214400:x.size>5242880))){status('Photos: up to 5 MB each. PDFs: up to 25 MB each.',true);return}
 busy=true;el('send').disabled=true;
-const paths=[];let postedId=null;
+const paths=[],uploadedPaths=[];let postedId=null;
 try{
 for(const [i,f] of files.entries()){
-const ext=f.type==='application/pdf'?'pdf':f.type==='image/png'?'png':f.type==='image/webp'?'webp':'jpg';const path=user.id+'/'+crypto.randomUUID()+'.'+ext;
-const {error}=await api.storage.from('lounge-slips').upload(path,f,{contentType:f.type,upsert:false});if(error)throw error;paths.push({path,name:f.name||('attachment.'+ext),mime_type:f.type});
+const ext=f.type==='application/pdf'?'pdf':f.type==='image/png'?'png':f.type==='image/webp'?'webp':'jpg';
+const root=user.id+'/'+crypto.randomUUID();
+let path=root+'.'+ext;
+const thumb=await makePhotoPreview(f);
+if(thumb){
+ const candidate=root+'-pv1.'+ext, key=previewPath(candidate);
+ try{
+  const result=await api.storage.from('lounge-slips').upload(key,thumb,{contentType:'image/jpeg',upsert:false,cacheControl:'3600'});
+  if(!result.error){uploadedPaths.push(key);path=candidate;}
+ }catch{} // an unavailable preview never prevents posting the original
+}
+const {error}=await api.storage.from('lounge-slips').upload(path,f,{contentType:f.type,upsert:false});if(error)throw error;uploadedPaths.push(path);paths.push({path,name:f.name||('attachment.'+ext),mime_type:f.type});
 }
 
 const {data:p,error}=await api.from('lounge_posts').insert({author_id:user.id,body:body||'📎 Attachments',kind:'chat',reply_to:reply?.id||null}).select('id').single();
@@ -653,7 +701,7 @@ api.auth.getSession().then(({data:sessionData})=>{
 }catch(err){
  // Do not leave a visible photo-only message with missing attachments.
  if(postedId)await api.from('lounge_posts').delete().eq('id',postedId);
- if(paths.length)await api.storage.from('lounge-slips').remove(paths.map(x=>x.path));
+ if(uploadedPaths.length)await api.storage.from('lounge-slips').remove(uploadedPaths);
  status('Could not send; your message is still here to retry: '+err.message,true);
 }
 finally{busy=false;el('send').disabled=false}
