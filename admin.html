@@ -31,7 +31,7 @@ label{font-size:13px;display:block;color:var(--muted);font-weight:650;margin-bot
 </div>
 <div class="note"><strong>Official figures only.</strong> The Club Lounge is for chatting and personal bets too. Nothing posted there automatically becomes a club return. Only entries you confirm here are official. <strong>Confirmed weeks are retrieved automatically by the public dashboard.</strong></div>
 <div class="card">
-<h2>Choose the betting week</h2><div class="grid"><div><label for="weekDate">Week ending (Saturday)</label><input id="weekDate" type="date"></div><div><label for="existing">Previously entered weeks</label><select id="existing"><option value="">Select a saved week…</option></select></div></div>
+<h2>Choose the betting week</h2><div class="grid"><div><label for="weekDate">Week starting (Saturday)</label><input id="weekDate" type="date"></div><div><label for="existing">Previously entered weeks</label><select id="existing"><option value="">Select a saved week…</option></select></div></div>
 <p class="stack"><button class="primary" id="openWeek">Open / create week</button><button id="reload">Refresh saved records</button></p>
 </div>
 <section id="weekEditor" class="hidden">
@@ -42,7 +42,7 @@ label{font-size:13px;display:block;color:var(--muted);font-weight:650;margin-bot
 <div class="metric"><small>Returns ≥ $250</small><strong id="qualifiers">0</strong></div>
 <div class="metric"><small>Unconfirmed / missed</small><strong id="missing">0</strong></div>
 </div>
-<div class="card"><h2>1. Confirmed betting results</h2><p class="sub">Record actual gross collections, not stake or profit. Enter $0 for a confirmed losing bet. A missed turn means no bet was placed. Free rebets are separate from scheduled turns.</p>
+<div class="card"><h2>1. Confirmed betting results</h2><p class="sub">Record actual gross collections, not stake or profit. Enter $0 for a confirmed losing bet. A missed turn means no bet was placed by the end of Friday (Melbourne time). Saturday to Friday is the betting week. Free rebets are separate from scheduled turns.</p>
 <form id="betForm"><div class="grid"><div><label>Punter</label><select id="betName"></select></div><div><label>Bet type</label><select id="betType"><option value="scheduled">Scheduled $100 bet</option><option value="free_rebet">Free rebet</option><option value="missed">Did not bet / carryover</option></select></div><div><label>Confirmed gross return ($)</label><input id="betReturn" type="number" min="0" step=".01" placeholder="0.00" required></div><div><label>Notes (optional)</label><input id="betNotes" placeholder="e.g. scratchings / personal bet excluded"></div></div><p><button class="primary" type="submit">Add confirmed result</button></p></form>
 <div class="tablewrap"><table><thead><tr><th>Punter</th><th>Turn</th><th>Gross return</th><th>Club rule</th><th>Notes</th><th></th></tr></thead><tbody id="betRows"></tbody></table></div><div id="noBets" class="none">No results entered.</div></div>
 <div class="card"><h2>2. Deposits and bank interest</h2><p class="sub">Enter deposits only after they actually appear in the club bank account. Record winnings paid into the bank separately from the confirmed bet result; don't enter the same transfer twice.</p>
@@ -64,8 +64,12 @@ let user=null,week=null,weeks=[],bets=[],banks=[],audits=[],initialised=false;
 function hideAll(){['loginCard','denied','dashboard'].forEach(hide)}
 function fillSelect(id,allowEmpty=false){el(id).replaceChildren();if(allowEmpty){const o=new Option('Select member','');el(id).add(o)}names.forEach(n=>el(id).add(new Option(n,n)))}
 fillSelect('betName');fillSelect('bankName');el('bankName').value='Sav';
-function saturday(){const d=new Date(),offset=(6-d.getDay()+7)%7;d.setDate(d.getDate()+offset);return d.toLocaleDateString('en-CA')}
-el('weekDate').value=saturday();el('bankDate').value=new Date().toLocaleDateString('en-CA');
+function melbourneDate(date=new Date()){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Australia/Melbourne',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date).map(p=>[p.type,p.value]));return parts.year+'-'+parts.month+'-'+parts.day}
+function addDays(date,days){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
+function saturday(today=melbourneDate()){const d=new Date(today+'T12:00:00Z');return addDays(today,-((d.getUTCDay()+1)%7))}
+function weekClosed(start,today=melbourneDate()){return today>=addDays(start,7)}
+function weekRange(start){return 'Week starting '+start+' · through Friday '+addDays(start,6)}
+el('weekDate').value=saturday();el('bankDate').value=melbourneDate();
 async function init(){const {data:{user:u}}=await api.auth.getUser();user=u;hideAll();if(!user){show('loginCard');return}
 const {data:profile,error}=await api.from('lounge_members').select('role,approved,nickname').eq('user_id',user.id).maybeSingle();
 if(error||!profile?.approved||profile.role!=='admin'){show('denied');return}
@@ -99,7 +103,7 @@ el('existing').onchange=()=>{const w=weeks.find(x=>x.id===el('existing').value);
 el('reload').onclick=async()=>{await loadWeeks();if(week)await openWeek(week.id);say('Records refreshed')};
 el('openWeek').onclick=async()=>{
 const date=el('weekDate').value;if(!date){say('Choose a Saturday first',true);return}
-if(new Date(date+'T12:00:00').getDay()!==6){say('Choose a Saturday as week ending date',true);return}
+if(new Date(date+'T12:00:00').getDay()!==6){say('Choose a Saturday as week starting date',true);return}
 let w=weeks.find(x=>x.week_ending===date);
 if(!w){const {data,error}=await api.from('club_admin_weeks').insert({week_ending:date,created_by:user.id}).select().single();if(error){say(error.message,true);return}w=data;await loadWeeks()}
 await openWeek(w.id);
@@ -112,7 +116,7 @@ const [br,ba,au]=await Promise.all([
  api.from('club_admin_bank').select('*').eq('week_id',id).order('entry_date'),
  api.from('club_admin_audit').select('created_at,action,details').eq('week_id',id).order('created_at',{ascending:false}).limit(50)]);
 if(br.error||ba.error||au.error){say('Could not load entries: '+(br.error||ba.error||au.error).message,true);return}
-bets=br.data||[];banks=ba.data||[];audits=au.data||[];el('weekDate').value=w.week_ending;el('weekTitle').textContent='Week ending '+w.week_ending;
+bets=br.data||[];banks=ba.data||[];audits=au.data||[];el('weekDate').value=w.week_ending;el('weekTitle').textContent=weekRange(w.week_ending);
 el('weekStatus').textContent=w.status==='confirmed'?'🔒 Confirmed & locked':'Draft — editable';el('weekStatus').className='pill '+(w.status==='confirmed'?'ok':'');
 el('weekNotes').value=w.notes||'';el('bankDate').value=w.week_ending;
 show('weekEditor');render();say(w.status==='confirmed'?'This week is confirmed and locked.':'Draft opened — records save as you add them.');
@@ -122,6 +126,7 @@ function render(){
 if(!week)return;const locked=week.status==='confirmed';
 for(const id of ['betForm','bankForm'])el(id).querySelectorAll('input,select,button').forEach(x=>x.disabled=locked);
 for(const id of ['weekNotes','saveNotes','confirmWeek'])el(id).disabled=locked;
+const missedOption=el('betType').querySelector('option[value="missed"]');missedOption.disabled=!weekClosed(week.week_ending);if(missedOption.disabled&&el('betType').value==='missed')el('betType').value='scheduled';if(!locked)el('betType').onchange();
 el('betRows').replaceChildren();el('bankRows').replaceChildren();el('auditRows').replaceChildren();
 for(const b of bets){const tr=document.createElement('tr'),desc=b.bet_type==='missed'?'Carryover':b.return_amount==null?'Pending':Number(b.return_amount)>=250?'Free rebet qualifies':'Bank full return';[b.punter,b.bet_type==='scheduled'?'Scheduled':b.bet_type==='free_rebet'?'Free rebet':'Missed',b.return_amount==null?'—':money(b.return_amount),desc,b.notes].forEach(v=>tr.append(cell(v)));
 const td=cell('');if(!locked){const btn=document.createElement('button');btn.textContent='Remove';btn.className='danger';btn.onclick=()=>remove('club_admin_bets',b.id);td.append(btn)}tr.append(td);el('betRows').append(tr)}
@@ -136,6 +141,7 @@ for(const a of audits){const tr=document.createElement('tr');const detail=a.acti
 el('betType').onchange=()=>{const missed=el('betType').value==='missed';el('betReturn').disabled=missed;if(missed)el('betReturn').value=''};
 el('bankType').onchange=()=>{el('bankName').disabled=el('bankType').value!=='deposit';el('bankAmount').min=el('bankType').value==='adjustment'?'-10000000':'0'};
 el('betForm').onsubmit=async e=>{e.preventDefault();if(!week||week.status!=='draft')return;const type=el('betType').value,val=el('betReturn').value;
+if(type==='missed'&&!weekClosed(week.week_ending)){say('This betting week is still open. A missed turn can only be entered from the following Saturday.',true);return}
 if(type!=='missed'&&(val===''||!Number.isFinite(Number(val)))){say('Enter a confirmed return. Use 0 for a losing bet.',true);return}
 const {error}=await api.from('club_admin_bets').insert({week_id:week.id,punter:el('betName').value,bet_type:type,return_amount:type==='missed'?null:Number(val),notes:el('betNotes').value.trim()});if(error){say(error.message,true);return}el('betReturn').value='';el('betNotes').value='';await openWeek(week.id);say('Confirmed bet record saved')};
 el('bankForm').onsubmit=async e=>{e.preventDefault();if(!week||week.status!=='draft')return;const type=el('bankType').value;
@@ -144,7 +150,7 @@ async function remove(table,id){if(!confirm('Remove this draft entry? The change
 el('saveNotes').onclick=async()=>{if(!week||week.status!=='draft')return;const {error}=await api.from('club_admin_weeks').update({notes:el('weekNotes').value,updated_at:new Date().toISOString()}).eq('id',week.id);if(error){say(error.message,true);return}await openWeek(week.id);say('Notes saved')};
 el('confirmWeek').onclick=async()=>{if(!week||week.status!=='draft')return;
 if(!bets.length){say('Enter at least one confirmed or missed bet before locking the week.',true);return}
-const summary='Week ending '+week.week_ending+'\n'+bets.length+' result entries\n'+money(bets.reduce((x,b)=>x+Number(b.return_amount||0),0))+' gross returns\n'+banks.length+' bank entries totalling '+money(banks.reduce((x,b)=>x+Number(b.amount),0))+'\n\nLock this week? It cannot be edited afterwards, and the public dashboard will retrieve the confirmed results.';
+const summary=weekRange(week.week_ending)+(weekClosed(week.week_ending)?'':'\nThis week is still open: only lock if every scheduled turn has been completed. Otherwise leave it as a draft until Friday ends.')+'\n'+bets.length+' result entries\n'+money(bets.reduce((x,b)=>x+Number(b.return_amount||0),0))+' gross returns\n'+banks.length+' bank entries totalling '+money(banks.reduce((x,b)=>x+Number(b.amount),0))+'\n\nLock this week? It cannot be edited afterwards, and the public dashboard will retrieve the confirmed results.';
 if(!confirm(summary))return;
 const {error}=await api.from('club_admin_weeks').update({status:'confirmed',notes:el('weekNotes').value,confirmed_at:new Date().toISOString(),confirmed_by:user.id,updated_at:new Date().toISOString()}).eq('id',week.id).eq('status','draft');
 if(error){say(error.message,true);return}await loadWeeks();await openWeek(week.id);say('Official weekly results confirmed and locked. Refresh the public dashboard to retrieve the confirmed results.');
