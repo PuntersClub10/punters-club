@@ -37,14 +37,14 @@ export function filterSlip(text, confidence) {
     .filter(s => s && !/\b(account|balance|deposit|withdraw|payment|credit card|debit card|customer|member id|username|password|email|phone number|address|bet id|receipt no|switch account|profile)\b/i.test(s))
     .filter(s => !/\S+@\S+\.\S+|\b(?:\d[ -]?){10,}\b/.test(s))
     .filter(s => !/^(home|racing|sports|feed|bet|more|live|share|see more|switch|cash out|post to feed)(\s*[›»>])?$/i.test(s));
-  const anchors = [/\b(?:race\s*\d+|r\d{1,2}\b)/i, /\b(?:win|place|each way|quinella|trifecta|first four|quaddie|multi)\b/i, /\b(?:stake|odds|potential returns?|total bet|payout|dividend)\b/i, /@\s*\$?\d+\.\d{1,2}\b/];
+  const anchors = [/\b(?:race\s*\d+|r\d{1,2}\b)/i, /\b(?:win|place|each way|quinella|trifecta|first four|quaddie|multi|top\s*[2345])\b/i, /\b(?:stake|odds|potential returns?|total bet|payout|dividend)\b/i, /@\s*\$?\d+\.\d{1,2}\b/];
   const joined = lines.join('\n');
   if (anchors.filter(re => re.test(joined)).length < 2) return null;
   // Use racing context, including the selection immediately adjacent to a bet line.
   const keep = new Set();
   lines.forEach((line, i) => {
     if (anchors.some(re => re.test(line))) {
-      for (let j = Math.max(0, i - 1); j <= Math.min(lines.length - 1, i + 1); j++) keep.add(j);
+      for (let j = Math.max(0, i - 2); j <= Math.min(lines.length - 1, i + 2); j++) keep.add(j);
     }
   });
   const extracted_text = lines.filter((_, i) => keep.has(i)).join('\n').slice(0, MAX_TEXT);
@@ -81,7 +81,14 @@ export async function createSlipReader() {
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         const result = await withTimeout(worker.recognize(canvas), 60000);
-        return filterSlip(result.data.text, result.data.confidence);
+        const first = filterSlip(result.data.text, result.data.confidence);
+        if (first && first.confidence >= 75) return first;
+        await worker.setParameters({tessedit_pageseg_mode: '6'});
+        try {
+          const retry = await withTimeout(worker.recognize(canvas), 60000);
+          const second = filterSlip(retry.data.text, retry.data.confidence);
+          return !first ? second : !second ? first : second.extracted_text.length > first.extracted_text.length ? second : first;
+        } finally { await worker.setParameters({tessedit_pageseg_mode: '3'}); }
       } finally {
         bitmap.close();
         if (canvas) { canvas.width = 1; canvas.height = 1; }
