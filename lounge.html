@@ -495,7 +495,7 @@ function queueSlipReading(postId,items,manual=false){
       file=await getAttachmentImage(item.image_path);
      }
      if(!reader){
-      const {createSlipReader}=await import('./lounge-ocr.js?v=1');
+      const {createSlipReader}=await import('./lounge-ocr.js?v=2');
       reader=await createSlipReader();
      }
      const reading=await reader.read(file);
